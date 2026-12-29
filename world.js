@@ -1,3 +1,4 @@
+import { ocean } from './ocean.js'
 import { gunzipSync } from 'three/examples/jsm/libs/fflate.module.js'
 export async function loadBay(loader) {
   const kit = {}
@@ -148,45 +149,7 @@ export function world(scene, assets) {
       }),
     )
   sky.renderOrder = -2
-  const coast = new T.DataTexture(
-    Uint8Array.from(heights, (h) => clamp((h + 38) * 3, 0, 255)),
-    stride,
-    stride,
-    T.RedFormat,
-  )
-  coast.magFilter = coast.minFilter = T.LinearFilter
-  coast.needsUpdate = true
-  let water = mesh(
-    scene,
-    new T.PlaneGeometry(19000, 19000, 96, 96),
-    new T.ShaderMaterial({
-      uniforms: { coast: { value: coast }, time: { value: 0 } },
-      vertexShader:
-        'varying vec3 v;uniform float time;void main(){v=(modelMatrix*vec4(position,1.)).xyz;float a=v.x*.012+v.z*.007-time;float b=v.x*.005-v.z*.014+time*1.3;gl_Position=projectionMatrix*viewMatrix*vec4(v,1.);}',
-      fragmentShader: `varying vec3 v;uniform float time;uniform sampler2D coast;
- void main(){vec2 p=v.xz;vec3 e=normalize(cameraPosition-v);float d=distance(cameraPosition,v);
- vec2 q=p+vec2(6.*sin(.066*p.y+.013*p.x+time*.18),9.*cos(.08*p.x+.016*p.y+time*.24));
- float a=sin(q.x*.22+sin(q.y*.16-time)+time)+.6*sin(q.y*.48+q.x*.12+time*1.6)+.38*cos(q.x*1.4-q.y*.7-time);
- a*=1.-.68*smoothstep(300.,2300.,d);
- vec3 N=normalize(vec3(a*.12,1.,.1*cos(q.x*.14+time+q.y*.13)));
- float f=pow(1.-max(0.,dot(e,N)),3.);
- float s=pow(max(0.,dot(reflect(-e,N),normalize(vec3(.32,.23,-.89)))),140.);
- float depth=texture2D(coast,p/7216.+.5).r;
- float bay=.44+.24*sin(p.x*.005+p.y*.002)+.14*cos(p.y*.009)+.04*a;
- vec3 c=mix(vec3(.018,.12,.28),vec3(.01,.49,.62),bay);
- c=mix(c,vec3(.15,.86,.79),smoothstep(.01,.43,depth+.02*a));
- float foam=smoothstep(.32,.46,depth+.038*a+.035*sin(time*2.+depth*62.));
- c=mix(c,vec3(.61,.74,.93),.71*f)+vec3(1.,.73,.39)*(1.3*s+.38*pow(s,.13))+foam*.66;
- float shadow=(1.-smoothstep(18.,29.,abs(p.y-1795.)))*(1.-smoothstep(740.,800.,abs(p.x+54.)));
- float pier=abs(abs(p.x)-404.);
- shadow=max(shadow,(1.-smoothstep(18.,27.,pier))*(1.-smoothstep(0.,320.,abs(p.y-1680.))));
- float wake=abs(length((p-vec2(404.*sign(p.x),1650.))*vec2(1.33,1.))-42.);
- c*=1.-shadow*.46;
- c+=vec3(.6,.77,.76)*(1.-smoothstep(0.,9.,wake))*(.45+.15*a);
- gl_FragColor=vec4(mix(c,vec3(.64,.69,.82),smoothstep(430.,5300.,d)),1.);}`,
-    }),
-  )
-  water.rotation.x = -Math.PI / 2
+  const updateOcean = ocean(scene)
   const geo = new T.BufferGeometry()
   const raw = assets.relief,
     header = new Uint32Array(raw, 0, 2),
@@ -357,12 +320,8 @@ export function world(scene, assets) {
     }),
   )
   return (t, eye) => {
-    for (let b of boats) {
-      let { x, z } = b.position
-      b.position.y = Math.sin(x * 0.012 + z * 0.007 - t) * 1.8 + Math.sin(x * 0.005 - z * 0.014 + t * 1.3)
-      b.rotation.z = Math.sin(t + x) * 0.038
-    }
-    dome.material.uniforms.time.value = water.material.uniforms.time.value = t
+    updateOcean(t, eye, boats)
+    dome.material.uniforms.time.value = t
     updateForest(eye)
     sky.position.copy(eye)
   }

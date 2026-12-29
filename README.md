@@ -1,9 +1,17 @@
 # Coroa do Céu • Twin Tails
-### Alfa 0.4.0
+### Alfa 0.5.0
 
-[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.4.0) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
+[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.5.0) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
 
 Dispute uma única coroa na Baía da Coroa. Decole, atravesse o marcador dourado e sobreviva por cinco minutos. O piloto que acertar o tiro fatal fica com a coroa. O tempo reinicia a cada transferência, exceto quando a sala escolhe **Tempo herdado**. Em caso de colisão fatal a coroa fica livre. Quem cai vê a cena por fora e volta à garagem em cinco segundos.
+
+## Mar da baía • 0.5.0
+
+Em **Treino livre**, decole da pista 1 e desça em direção ao vão central da ponte. Observe a espuma nas cristas e a mudança de cor nas margens do farol.
+
+O módulo `ocean.js` combina cinco ondas de Gerstner, quebra por compressão do jacobiano horizontal, espuma de contato, reflexos aproximados do céu e da ponte e absorção por canal de cor. A profundidade visual usa o relevo e a distância até a terra. A malha concentra os vértices perto da câmera e os dois olhos compartilham a mesma superfície. Não há uma segunda renderização da cena para o reflexo.
+
+Os seis barcos usam quatro amostras da superfície por casco. As ondas são visuais e não alteram a câmera, o controle ou a simulação de colisões. A referência de colisão no mar continua em zero, inclusive no multiplayer. A flutuação usa o relógio local.
 
 ## Baía da Coroa • 0.4.0
 

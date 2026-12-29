@@ -141,3 +141,27 @@ for (let j = 0; j < 4; j++)
     if (y !== 151) assert.ok(a.z < 1510)
   }
 console.log('12 voos sob, contra e sobre a ponte OK')
+
+const { ocean, level } = await import('./ocean.js')
+const { ships } = await import('./sim.js')
+const OceanThree = await import('three')
+const seaScene = new OceanThree.Scene()
+const setSea = ocean(seaScene)
+const patrol = ships.map(([x, z]) => {
+  const boat = new OceanThree.Object3D()
+  boat.position.set(x, 0, z)
+  return boat
+})
+const eye = new OceanThree.Vector3()
+for (let i = 0; i < 480; i++) {
+  const time = i / 24
+  eye.set(i * 2, 90, -i * 4)
+  setSea(time, eye, patrol)
+  assert.equal(seaScene.children[0].material.uniforms.centre.value.y, eye.z)
+  for (const b of patrol) {
+    assert.ok(Math.abs(b.position.y) < 3)
+    assert.ok(Math.abs(b.rotation.z) < 0.36 && Math.abs(b.rotation.x) < 0.2)
+    assert.ok(Math.abs(b.position.y - level(b.position.x, b.position.z, time)) < 2.6)
+  }
+}
+console.log('Mar OK • 6 barcos, 480 instantes, grade móvel')
