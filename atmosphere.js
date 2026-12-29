@@ -48,7 +48,7 @@ export function cumulus(scene, map) {
  vec4 c=texture2D(atlas,tex);
  vec3 d=normalize(dir);float sun=max(0.,dot(d,normalize(vec3(.32,.23,-.89))));
  c.rgb=mix(c.rgb,vec3(.93,.84,.83),.16)+vec3(.3,.12,-.06)*pow(sun,7.);
- gl_FragColor=vec4(c.rgb,c.a*opacity*.94*(1.-smoothstep(.972,1.,sun)));
+ gl_FragColor=linearToOutputTexel(sRGBTransferEOTF(vec4(c.rgb,c.a*opacity*.94*(1.-smoothstep(.972,1.,sun)))));
  }`,
   })
   const deck = new T.Mesh(geo, mat)

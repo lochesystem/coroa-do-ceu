@@ -1,3 +1,4 @@
+import { cinema } from './cinema.js'
 import { nozzle, boostBlur } from './propulsion.js'
 import * as T from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
@@ -47,6 +48,8 @@ const params = new URLSearchParams(location.search),
 let pref = {
   j: 0,
   volume: 0.6,
+  engines: 0.3,
+  cinema: !mobile && !/OculusBrowser|Quest|Android/i.test(navigator.userAgent),
   effects: 0.8,
   soft: true,
   free: true,
@@ -90,6 +93,7 @@ const base = group(scene),
   control = group(cabin),
   stick = group(control),
   throttle = group(control)
+let drawView
 let s,
   me = 0,
   page = 'home',
@@ -383,6 +387,7 @@ async function boot() {
     ),
   ])
   sky = world(scene, assets)
+  drawView = cinema(R, scene, cam)
   door = assets.Door
   scene.add(door)
   model = all.slice(0, 4)
@@ -728,7 +733,7 @@ function menu() {
     })
     if (!vr) {
       rect(r - 177, 35, 177, 35, '#071c2ddd')
-      txt('ALFA     /     0.6.0', r - 88, 53, 16, white, 'center')
+      txt('ALFA     /     0.7.0', r - 88, 53, 16, white, 'center')
     }
     return
   }
@@ -825,6 +830,7 @@ function menu() {
     let opts = [
       ['Música', 'volume'],
       ['Efeitos', 'effects'],
+      ['Motores', 'engines'],
       ['Sensibilidade', 'sens'],
       ['Inverter direção Y', 'inv'],
       ['Mão esquerda', 'left'],
@@ -835,14 +841,31 @@ function menu() {
       ['Rolagem livre', 'free'],
       ['Resolução', 'scale'],
       ['Pular replay', 'noReplay'],
+      ...(!vr ? [['Desfoque no turbo', 'motion']] : []),
     ]
     opts.forEach(([n, k], i) => {
       let a = pref[k],
         number = typeof a === 'number'
+      if (['engines', 'effects', 'volume'].includes(k)) {
+        const x = l + (i % 2) * 536,
+          y = 155 + Math.floor(i / 2) * 61
+        const adjust = (delta) => {
+          pref[k] = clamp(Math.round(pref[k] * 10) + delta, 0, 10) / 10
+          save()
+        }
+        rect(x, y, 516, 55, '#102d41ef')
+        txt(n, x + 18, y + 24, 19, white)
+        txt(Math.round(a * 100) + '%', x + 332, y + 24, 19, cyan, 'right')
+        rect(x + 18, y + 42, 314, 4, '#355569')
+        rect(x + 18, y + 42, 314 * a, 4, cyan)
+        btn('−', x + 350, y, 78, 55, () => adjust(-1), false, true)
+        btn('+', x + 438, y, 78, 55, () => adjust(1), false, true)
+        return
+      }
       btn(
         n + '    ' + (number ? Math.round(a * 100) + '%' : a ? 'Sim' : 'Não'),
         l + (i % 2) * 536,
-        170 + Math.floor(i / 2) * 68,
+        155 + Math.floor(i / 2) * 61,
         516,
         55,
         () => {
@@ -871,19 +894,19 @@ function menu() {
     })
     if (!vr)
       btn(
-        'Desfoque no turbo    ' + (pref.motion ? 'Sim' : 'Não'),
-        l,
-        591,
-        516,
+        'Luz e sombras    ' + (pref.cinema ? 'Cinema' : 'Leve'),
+        l + 315,
+        619,
+        390,
         55,
         () => {
-          pref.motion = !pref.motion
+          pref.cinema = !pref.cinema
           save()
         },
         false,
         true,
       )
-    btn('Controles', l + (vr ? 268 : 536), 591, 516, 55, () => nav('controls'), false, true)
+    btn('Controles', l + (vr ? 536 : 723), 619, vr ? 516 : 329, 55, () => nav('controls'), false, true)
   }
   if (on('controls')) {
     let list = vr
@@ -892,8 +915,8 @@ function menu() {
           'Com retenção, clique no analógico para soltar ou pegar.',
           'Puxe para o loop. Solte o manche para manter a inclinação.',
           'Gatilho do manche dispara. O outro trava e lança ao soltar.',
-          'A usa o item. B troca. Y abre o menu. Toque X para centralizar.',
-          'Segure X para turbo. Os analógicos também pilotam.',
+          'A usa o item. B troca. Y abre o menu. X aciona o turbo.',
+          'Para recentralizar, use o comando do Quest.',
         ]
       : [
           'Mouse ou setas   /   inclinar e rolar      •      W S   /   potência      •      A D   /   leme',
@@ -1025,7 +1048,6 @@ function vrInput(c, dt) {
     if (!b || !h.pose.visible) {
       if (h.hold) c.cancel = true
       h.hold = false
-      h.xPress = null
       h.glove.visible = h.arm.visible = h.laser.visible = false
       continue
     }
@@ -1037,14 +1059,7 @@ function vrInput(c, dt) {
     let x = dead(b.axes[2]),
       y = dead(b.axes[3])
     if (left && hit(5)) pause()
-    if (left) {
-      if (hit(4)) h.xPress = tm
-      if (btns[4] && h.xPress != null && tm - h.xPress >= 0.24 && fly() && !replay) c.turbo = true
-      if (!btns[4] && h.xPress != null) {
-        if (tm - h.xPress < 0.24 || !fly()) recenter()
-        h.xPress = null
-      }
-    }
+    if (left && fly() && !replay) c.turbo = !!btns[4]
     h.laser.visible = ui.m.visible && (!fly() || !!replay)
     if (h.laser.visible) {
       h.aim.updateWorldMatrix(true, false)
@@ -1619,7 +1634,7 @@ function combat(p, inside) {
   if (s.time < 1) {
     txt(s.time < 0 ? Math.ceil(-s.time) : 'VÁ', X, Y - 90, 62, gold, 'center')
   }
-  if (vr && s.time < 0) txt('Grip para pegar • X centraliza • Y abre o menu', X, Y + 75, 19, white, 'center')
+  if (vr && s.time < 0) txt('Grip para pegar • X ativa o turbo • Y abre o menu', X, Y + 75, 19, white, 'center')
   if (s.training && s.time < 15 && s.time > 1)
     txt(
       s.time < 4
@@ -1978,7 +1993,7 @@ function frame() {
   })
   sky(tm, rig.position)
   effects(dt, rep ? replayCam.position : rig.position)
-  audio(playing ? p : null, s, c, pref.volume, pref.effects)
+  audio(playing ? p : null, s, c, pref.volume, pref.effects, pref.engines)
   monitor.visible = false
   ui.m.visible = false
   if (rep && vr) {
@@ -2050,7 +2065,7 @@ function frame() {
     ui.m.visible = !playing || !!replay || tm < until
     if (ui.m.visible) ui.tex.needsUpdate = true
   }
-  R.render(scene, cam)
+  drawView(!vr && pref.cinema)
   if (vr || !pref.motion || !playing || replay || p.dead) surge = 0
   else {
     surge += ((p.turbo || p.boost ? 1 : 0) - surge) * (1 - Math.exp(-dt * 9))

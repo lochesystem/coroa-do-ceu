@@ -2,6 +2,7 @@ let boosting = false
 let ac,
   music,
   bus,
+  engineBus,
   motor,
   noise,
   mg,
@@ -30,7 +31,10 @@ export function init() {
   }
   mg = ac.createGain()
   mg.gain.value = 0
-  mg.connect(bus)
+  engineBus = ac.createGain()
+  engineBus.gain.value = 0
+  engineBus.connect(ac.destination)
+  mg.connect(engineBus)
   motor = ac.createOscillator()
   motor.type = 'triangle'
   motor.connect(mg)
@@ -48,7 +52,7 @@ export function init() {
       last = ''
     })
 }
-export function fx(a = 540, b = 880, len = 0.11, v = 0.2, type = 'sine', pan = 0) {
+export function fx(a = 540, b = 880, len = 0.11, v = 0.2, type = 'sine', pan = 0, motorFX = false) {
   if (!ac) return
   const t = ac.currentTime,
     g = ac.createGain(),
@@ -66,18 +70,22 @@ export function fx(a = 540, b = 880, len = 0.11, v = 0.2, type = 'sine', pan = 0
   g.gain.setValueAtTime(v, t)
   g.gain.exponentialRampToValueAtTime(0.0001, t + len)
   p.pan.value = pan
-  o.connect(f).connect(g).connect(p).connect(bus)
+  o.connect(f)
+    .connect(g)
+    .connect(p)
+    .connect(motorFX ? engineBus : bus)
   o.start()
   o.stop(t + len)
 }
-export function audio(p, s, c, volume, effects) {
+export function audio(p, s, c, volume, effects, engines = 0.3) {
   if (!ac) return
   let t = ac.currentTime
+  engineBus.gain.setTargetAtTime(engines * 0.48, t, 0.045)
   bus.gain.setTargetAtTime(effects * 0.6, t, 0.08)
   const burn = !!(p && !p.dead && (p.turbo || p.boost))
   if (burn && !boosting) {
-    fx(300, 3900, 0.92, 0.74, 'noise')
-    fx(72, 315, 0.61, 0.24, 'triangle')
+    fx(300, 3900, 0.92, 0.74, 'noise', 0, true)
+    fx(72, 315, 0.61, 0.24, 'triangle', 0, true)
   }
   boosting = burn
   mg.gain.setTargetAtTime(p && !p.dead ? 0.08 + p.speed / 975 : 0, t, 0.1)

@@ -197,7 +197,7 @@ void main(){
  color=mix(color,vec3(.82,.975,1.)+grain*.18,foam);
  color=mix(color,vec3(.015,.066,.107),contact*.8);
  color*=1.-shadow*.41;
- gl_FragColor=vec4(mix(color,vec3(.65,.72,.82),smoothstep(530.,4680.,d)),1.);
+ gl_FragColor=linearToOutputTexel(sRGBTransferEOTF(vec4(mix(color,vec3(.65,.72,.82),smoothstep(530.,4680.,d)),1.)));
 }`
 export function ocean(scene) {
   // Keep the fine part of the grid under the viewer, shared by both eyes.

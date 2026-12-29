@@ -107,9 +107,32 @@ export function mesh(g, geo, c, x = 0, y = 0, z = 0, X = 1, Y = X, Z = X) {
   return m
 }
 export function world(scene, assets) {
-  const sun = new T.DirectionalLight(0xffdfac, 3.05)
-  sun.position.set(320, 230, -890)
-  scene.add(sun, new T.HemisphereLight(0xbddcff, 0x86706a, 1.24))
+  const sun = new T.DirectionalLight(0xffd89e, 3.2)
+  sun.name = 'Sun'
+  sun.position.set(320, 230, -890).multiplyScalar(5)
+  Object.assign(sun.shadow.camera, { left: -3220, right: 3220, bottom: -2350, top: 2350, near: 40, far: 10100 })
+  sun.shadow.camera.updateProjectionMatrix()
+  sun.shadow.mapSize.set(3072, 3072)
+  sun.shadow.bias = -0.00011
+  sun.shadow.normalBias = 1.45
+  for (const [name, roughness, metalness] of [
+    ['Suspenders', 0.34, 0.53],
+    ['Road', 0.68, 0.22],
+    ['Pylons', 0.45, 0.42],
+    ['GlassCity', 0.22, 0.39],
+    ['Skyline', 0.58, 0.14],
+    ['Beacon', 0.49, 0.18],
+    ['Hangar', 0.51, 0.26],
+    ['Ship', 0.37, 0.31],
+    ['Taxi', 0.89, 0.02],
+  ]) {
+    const o = assets[name]
+    o.material = o.material.clone()
+    Object.assign(o.material, { roughness, metalness })
+    o.castShadow = name !== 'Ship'
+    o.receiveShadow = true
+  }
+  scene.add(sun, new T.HemisphereLight(0xa8ceff, 0x786979, 1.27))
   scene.background = new T.Color(0xaaccf6)
   scene.fog = new T.FogExp2(0xbac4e1, 0.00031)
   const pixels = new Uint16Array(256 * 128 * 4)
@@ -164,7 +187,7 @@ export function world(scene, assets) {
  vec3 off=d-sun;
  float ray=n(vec2(atan(off.y,off.x)*16.,1.));
  c+=gold*((.29+.1*ray)*pow(l,9.)+.38*pow(l,110.)+.9*pow(l,1800.))+smoothstep(.99955,.99972,l);
- gl_FragColor=vec4(c,1.);}`,
+ gl_FragColor=linearToOutputTexel(sRGBTransferEOTF(vec4(c,1.)));}`,
       }),
     )
   // Let opaque geometry reject covered sky pixels before shading them.
@@ -199,7 +222,7 @@ export function world(scene, assets) {
   geo.setIndex(new T.BufferAttribute(new Uint16Array(raw, 8 + 8 * header[0], 3 * header[1]), 1))
   geo.computeVertexNormals()
   geo.setAttribute('color', new T.Float32BufferAttribute(cols, 3))
-  let terrain = new T.MeshLambertMaterial({ vertexColors: true })
+  let terrain = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 })
   let grain = new T.DataTexture(
     Uint8Array.from({ length: 256 * 256 * 4 }, () => r() * 255),
     256,
@@ -237,7 +260,27 @@ export function world(scene, assets) {
   }
   const shadowMapBay = new T.CanvasTexture(ao)
   shadowMapBay.flipY = false
+  // Bake seamless normal detail in a height field. Oblique projections avoid missing terrain UVs.
+  const normalBytes = new Uint8Array(256 * 256 * 4)
+  const noiseAt = (x, y) => grain.image.data[4 * ((x & 255) + 256 * (y & 255))] / 255
+  for (let i = 0; i < 65536; i++) {
+    const x = i % 256,
+      y = i >> 8
+    const n = new V(
+      noiseAt(x - 1, y) - noiseAt(x + 1, y),
+      noiseAt(x, y - 1) - noiseAt(x, y + 1),
+      1.1,
+    ).normalize()
+    normalBytes.set([127.5 * (1 + n.x), 127.5 * (1 + n.y), 127.5 * (1 + n.z), 255], 4 * i)
+  }
+  const stoneNormals = new T.DataTexture(normalBytes, 256, 256)
+  stoneNormals.wrapS = stoneNormals.wrapT = T.RepeatWrapping
+  stoneNormals.generateMipmaps = true
+  stoneNormals.minFilter = T.LinearMipmapLinearFilter
+  stoneNormals.magFilter = T.LinearFilter
+  stoneNormals.needsUpdate = true
   terrain.onBeforeCompile = (shader) => {
+    shader.uniforms.stoneNormals = { value: stoneNormals }
     shader.uniforms.bayShade = { value: shadowMapBay }
     shader.uniforms.grain = { value: grain }
     shader.vertexShader =
@@ -247,7 +290,7 @@ export function world(scene, assets) {
         '#include <begin_vertex>\n loc=position;slopeY=normal.y;',
       )
     shader.fragmentShader =
-      'varying vec3 loc;varying float slopeY;uniform sampler2D grain;uniform sampler2D bayShade;\n' +
+      'varying vec3 loc;varying float slopeY;uniform sampler2D grain;uniform sampler2D bayShade;uniform sampler2D stoneNormals;\n' +
       shader.fragmentShader.replace(
         '#include <color_fragment>',
         `
@@ -274,8 +317,19 @@ export function world(scene, assets) {
  diffuseColor.rgb*=texture2D(bayShade,loc.xz/7200.+.5).rgb;
  `,
       )
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <normal_fragment_maps>',
+      `
+      vec3 texN=texture2D(stoneNormals,face/1240.).rgb*2.-1.;
+      vec3 detail=mat3(viewMatrix)*vec3(texN.x,texN.y,texN.x*.63-texN.y*.47);
+      normal=normalize(normal+(detail-dot(detail,normal)*normal)*mix(.38,.14,green));
+      roughnessFactor=mix(.69+.21*tint,.94,green);
+    `,
+    )
   }
-  mesh(scene, geo, terrain)
+  const reliefMesh = mesh(scene, geo, terrain)
+  reliefMesh.castShadow = reliefMesh.receiveShadow = true
+  assets.Arch.castShadow = assets.Arch.receiveShadow = true
   const facade = assets.GlassCity.material.clone()
   facade.onBeforeCompile = (shader) => {
     shader.vertexShader =
@@ -345,7 +399,7 @@ export function world(scene, assets) {
  vec2 d=vec2(1.,1.73205);vec2 a=mod(uv,d)-d*.5,b=mod(uv-d*.5,d)-d*.5;
  vec2 g=abs(dot(a,a)<dot(b,b)?a:b);float h=max(dot(g,vec2(.5,.866)),g.x);
  float edge=smoothstep(.5-max(fwidth(h)*1.5,.009),.5,h);float k=1.-smoothstep(0.,1450.,distance(cameraPosition,p));
- gl_FragColor=vec4(.19,.91,1.,(.067+.68*k)*edge+.018+k*(.1+.07*sin(time*5.-uv.y*2.)));}`,
+ gl_FragColor=linearToOutputTexel(sRGBTransferEOTF(vec4(.19,.91,1.,(.067+.68*k)*edge+.018+k*(.1+.07*sin(time*5.-uv.y*2.)))));}`,
     }),
   )
   return (t, eye) => {

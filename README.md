@@ -1,9 +1,17 @@
 # Coroa do Céu • Twin Tails
-### Alfa 0.6.0
+### Alfa 0.7.0
 
-[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.6.0) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
+[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.7.0) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
 
 Dispute uma única coroa na Baía da Coroa. Decole, atravesse o marcador dourado e sobreviva por cinco minutos. O piloto que acertar o tiro fatal fica com a coroa. O tempo reinicia a cada transferência, exceto quando a sala escolhe **Tempo herdado**. Em caso de colisão fatal a coroa fica livre. Quem cai vê a cena por fora e volta à garagem em cinco segundos.
+
+## Luz, som e controles • 0.7.0
+
+Em **Opções**, ajuste Música, Efeitos e Motores de 0 a 100% com os botões de menos e mais. O volume de Motores inicia em 30% e inclui o som do turbo. No Quest, X aciona a pós-combustão assim que é pressionado. A centralização fica a cargo do headset ou do ajuste de assento.
+
+Em tela, **Luz e sombras** alterna entre Leve e Cinema. O modo Leve usa os materiais PBR, o mapa de normais das rochas, a oclusão pré-calculada e a névoa exponencial. O modo Cinema adiciona sombras solares estáticas com filtro PCF, oclusão por amostragem de profundidade, raios solares em espaço de tela, bloom e curva ACES Filmic. O buffer usa HDR e MSAA de até 4 amostras conforme suporte do dispositivo. O celular inicia no modo Leve e o WebXR sempre usa o modo Leve.
+
+Consulte o [prompt de revisão visual](docs/prompt-visual.md) para reproduzir a comparação. Com o servidor local rodando, execute `node testflight.mjs` para verificar a rolagem e o turbo com dois clientes.
 
 ## Voo livre e turbo • 0.6.0
 
@@ -71,7 +79,7 @@ Os arquivos editáveis ficam em **assets/Jet0.blend** a **Jet3.blend** e **asset
 | Metralhadora | Clique esquerdo ou F | RT | Gatilho direito |
 | Míssil | Botão direito | LT | Gatilho esquerdo |
 | Utilitário e troca | Espaço e E | RB e X | A e B |
-| Câmera | V e Alt para olhar | Y e LB para olhar | Olhar livre, X para centralizar |
+| Câmera | V e Alt para olhar | Y e LB para olhar | Olhar livre, centralização do Quest |
 | Menu | P ou Esc | Start | Y |
 
 Segure o comando do míssil até completar a trava e solte. Em tela tátil, jogue na horizontal. Arraste na esquerda para pilotar e use a barra POT para acelerar. Segure TURBO acima de ITEM para ativar a pós-combustão. Arraste fora dos botões no lado direito para olhar ao redor.
@@ -84,7 +92,7 @@ O cliente e o servidor integram a orientação em quatérnios e consultam os mes
 
 ## VR sentado
 
-Use navegador WebXR com WebGL 2. Ao entrar, olhe para a frente e pressione X. Abra **Aeronaves → Experimentar cabine**. Ajuste assento e alcance em centímetros. Aproxime os controles das empunhaduras e use grip. Clique no analógico para segurar sem manter o grip pressionado e clique novamente para soltar. As mãos usam o espaço da cabine. O comando não depende do sentido do olhar. As preferências ficam no dispositivo. Quem preferir pode jogar pelos analógicos.
+Use navegador WebXR com WebGL 2. Ao entrar, olhe para a frente e use a centralização do Quest se necessário. Abra **Aeronaves → Experimentar cabine**. Ajuste assento e alcance em centímetros. Aproxime os controles das empunhaduras e use grip. Clique no analógico para segurar sem manter o grip pressionado e clique novamente para soltar. As mãos usam o espaço da cabine. O comando não depende do sentido do olhar. As preferências ficam no dispositivo. Quem preferir pode jogar pelos analógicos.
 
 O replay aparece em uma tela estável no hangar em VR. Em Opções é possível pular automaticamente o replay, mudar a mão dominante, reduzir a sensibilidade e manter a rolagem assistida. A pausa online mantém a partida em andamento.
 
