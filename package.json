@@ -1,0 +1,12 @@
+{
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "three": "^0.174.0",
+    "ws": "^8.18.3"
+  },
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "build": "esbuild client.js --bundle --minify --outfile=flight.js"
+  }
+}

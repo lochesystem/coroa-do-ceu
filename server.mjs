@@ -1,0 +1,36 @@
+import {createServer} from 'node:http'
+import {WebSocketServer} from 'ws'
+import {randomBytes} from 'node:crypto'
+import {create,pilot,step,drop,clamp,names} from './sim.js'
+const http=createServer((req,res)=>res.end('Coroa do Céu • online'))
+const rooms=new Map(),wss=new WebSocketServer({server:http,maxPayload:2048}),send=(w,v)=>{if(w.readyState===1&&w.bufferedAmount<150000)w.send(JSON.stringify(v,(k,v)=>typeof v==='number'?Math.round(v*10000)/10000:v))}
+function info(r){for(let w of r.clients)send(w,{code:r.code,i:w.i,host:w===r.clients.values().next().value,bots:r.bots,shared:r.shared,players:[...r.clients].map(x=>x.name),live:r.live})}
+wss.on('connection',w=>{
+ let r,last=0,count=0
+ w.on('message',data=>{try{
+ if(Date.now()-last>1000){last=Date.now();count=0}if(++count>100)return w.close()
+ let m=JSON.parse(data)
+ if(!r){
+ let code=m.code
+ if(!code){if(rooms.size>64)return w.close()
+ do{code=randomBytes(2).toString('hex').toUpperCase()}while(rooms.has(code))
+ rooms.set(code,{code,bots:!!m.bots,shared:!!m.shared,clients:new Set(),live:false,cmd:{}})}
+ let room=rooms.get(code)
+ if(!room||room.clients.size>=8||room.live)return send(w,{error:'Sala ausente, cheia ou em voo'})
+ r=room;w.i=[0,1,2,3,4,5,6,7].find(i=>![...r.clients].some(x=>x.i===i));w.name=String(m.name||names[w.i]).slice(0,14);w.j=clamp(m.j|0,0,3);r.clients.add(w);info(r);return
+ }
+ if(m.start&&r.clients.values().next().value===w&&(!r.live||r.s.win>=0)){r.s=create(r.shared,false,r.bots);for(let x of r.clients)r.s.planes[x.i]=pilot(x.i,x.j,x.name);r.live=true;r.cmd={};info(r)}
+ if(m.c&&r.live){let c={};for(let k of ['pitch','roll','yaw','gas'])c[k]=clamp(Number(m.c[k])||0);for(let k of ['aim','use','swap','cancel','fire','free','soft'])c[k]=!!m.c[k];r.cmd[w.i]=c;w.at=Date.now()}
+ }catch{w.close()}})
+ w.on('close',()=>{if(!r)return;r.clients.delete(w);if(!r.clients.size)return rooms.delete(r.code)
+ if(r.live){let p=r.s.planes[w.i];drop(r.s,p);p.out=true}info(r)})
+})
+let tick=0,t=performance.now()
+setInterval(()=>{let now=performance.now();t=Math.max(t,now-200)
+ while(t<now){t+=1000/60;tick++
+ for(let r of rooms.values())if(r.live){
+ for(let w of r.clients)if(Date.now()-w.at>800)r.cmd[w.i]={gas:.7,cancel:true}
+ step(r.s,r.cmd)
+ if(tick%3===0){let s=r.s,events=s.events.filter(e=>e.time>s.time-.4);for(let w of r.clients)send(w,{s:{...s,events}})}
+ }}},8)
+http.listen(process.env.PORT||8080)
