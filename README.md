@@ -1,7 +1,7 @@
 # Coroa do Céu • Twin Tails
-### Alfa 0.1.1
+### Alfa 0.2.0
 
-[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=011) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
+[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.2.0) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
 
 Dispute uma única coroa na Baía da Coroa. Decole, atravesse o marcador dourado e sobreviva por cinco minutos. O piloto que acertar o tiro fatal fica com a coroa. O tempo reinicia a cada transferência, exceto quando a sala escolhe **Tempo herdado**. Em caso de colisão fatal a coroa fica livre. Quem cai vê a cena por fora e volta à garagem em cinco segundos.
 
@@ -25,6 +25,12 @@ Dispute uma única coroa na Baía da Coroa. Decole, atravesse o marcador dourado
 
 Segure o comando do míssil até completar a trava e solte. Em tela tátil, jogue na horizontal. Arraste na esquerda para pilotar e use a barra POT para acelerar. Arraste fora dos botões no lado direito para olhar ao redor.
 
+## Acrobacias
+
+Ganhe altitude e velocidade. Com o manche centralizado, puxe e segure para completar um loop vertical. Neutralize ao reencontrar o horizonte. Para girar sobre o eixo do avião, use mais de 88% do curso lateral e segure. Movimentos menores fazem curvas assistidas. Com **Rolagem livre**, você controla a rotação em todo o curso. No teclado use as setas para o giro ou loop e A/D para o leme.
+
+O cliente e o servidor integram a orientação em quatérnios e consultam os mesmos triângulos do terreno. O teste de impacto percorre o deslocamento com pontos nas asas, fuselagem, nariz e cauda. Árvores, embarcações, hangares e construções usam volumes aproximados. As aeronaves não colidem entre si. A câmera de replay tenta manter uma linha de visão desimpedida até o avião, desacelera na aproximação e mostra o impacto antes do retorno.
+
 ## VR sentado
 
 Use navegador WebXR com WebGL 2. Ao entrar, olhe para a frente e pressione X. Abra **Aeronaves → Experimentar cabine**. Ajuste assento e alcance em centímetros. Aproxime os controles das empunhaduras e use grip. Clique no analógico para segurar sem manter o grip pressionado e clique novamente para soltar. As mãos usam o espaço da cabine. O comando não depende do sentido do olhar. As preferências ficam no dispositivo. Quem preferir pode jogar pelos analógicos.
@@ -43,6 +49,6 @@ Use Node 22 ou posterior. Execute npm ci e npm run build. Inicie o servidor com 
 
 ## Limites desta alfa
 
-A arena usa terreno procedural, cores por inclinação e altura, atmosfera e ondas por shaders, espuma aproximada, instanciamento, grade hexagonal e partículas. A água, as nuvens e a destruição são estilizadas. Faltam a simulação volumétrica completa, fratura real das peças, animação detalhada das superfícies de voo, interiores urbanos e parte dos efeitos de clima e do áudio espacial previstos no conceito. As cabines compartilham a arquitetura do painel.
+A arena usa erosão simplificada por transporte de sedimentos, reflexos de um panorama gerado em memória, janelas com paralaxe, terreno procedural, cores por inclinação e altura, atmosfera e ondas por shaders, espuma aproximada, instanciamento, grade hexagonal e partículas. A água, as nuvens e a destruição são estilizadas. Faltam a simulação volumétrica completa, fratura real das peças, animação detalhada das superfícies de voo, interiores urbanos completos e parte dos efeitos de clima e do áudio espacial previstos no conceito. As cabines compartilham a arquitetura do painel.
 
 O multiplayer é por convite, sem fila pública ou conta. A simulação é arcade, com aproximações de colisão. O serviço foi testado com dois clientes, não com oito jogadores humanos. Faltam medições sustentadas no Quest, calibração física do manche em diferentes alturas, teste com GameSir real e avaliação de equilíbrio das partidas longas. Não há certificação de 72 Hz.

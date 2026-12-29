@@ -42,3 +42,38 @@ for (let k = 0; k < 18000; k++) {
 }
 assert.equal(s.win, 0)
 console.log('300 s / 18.000 passos OK')
+import { move, rot, dir, ground, solid, roll } from './sim.js'
+for (let j = 0; j < 4; j++) {
+  for (let axis of ['roll', 'pitch'])
+    for (let sign of [1, -1]) {
+      let a = Object.assign(pilot(0, j, 'Acrobacia'), { age: 9, x: 0, y: 1450, z: 0, speed: 190 })
+      let duration = (2 * Math.PI) / (axis === 'roll' ? (roll[j] * Math.PI) / 180 : (roll[j] / 135) * 1.14)
+      let n = Math.ceil(duration * 15) * 4
+      for (let i = 1; i <= n; i++) {
+        let before = rot(a)
+        move(a, { gas: 0.93, soft: true, [axis]: sign }, duration / n)
+        assert.ok(before.angleTo(rot(a)) < 0.05)
+        if (i === n / 2) assert.ok(new Vector3(0, 1, 0).applyQuaternion(rot(a)).y < -0.999)
+        if (axis === 'pitch' && i === n / 4) assert.ok(dir(a).y * sign > 0.999)
+      }
+      assert.ok(rot(a).angleTo(rot(pilot(0, j, 'Ref'))) < 0.001)
+    }
+}
+console.log('16 giros e loops contínuos OK')
+for (let j = 0; j < 4; j++) {
+  const s = create(false, false, false),
+    a = (s.planes[0] = pilot(0, j, 'Teste'))
+  Object.assign(a, { x: -1400, y: 350, z: 1450, speed: 190, age: 10 })
+  s.time = 1
+  for (let i = 0; i < 350 && !a.dead; i++) step(s, [{ gas: 1 }])
+  assert.equal(a.dead, 5)
+  assert.equal(s.events.at(-1).extra, 'Impacto')
+  assert.ok(ground(a.x, a.z - 8) > a.y || ground(a.x, a.z) > a.y - 0.8)
+  for (let i = 0; i < 301; i++) step(s, [{}])
+  assert.equal(a.dead, 0)
+  assert.equal(a.q, null)
+}
+assert.ok(solid({ x: 404, y: 240, z: 1650 }))
+assert.ok(!solid({ x: 0, y: 120, z: 1650 }))
+assert.ok(solid({ x: 0, y: 245, z: 0 }))
+console.log('Encosta, retorno, ponte e arco OK')

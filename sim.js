@@ -9,7 +9,10 @@ export const jets = ['Andorinha', 'Falcão', 'Condor', 'Arraia'],
 export const clamp = (x, l = -1, h = 1) => Math.max(l, Math.min(h, x)),
   tau = Math.PI * 2,
   wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x)),
-  rot = (p) => new Quaternion().setFromEuler(new Euler(p.pitch, p.yaw, p.bank, 'YXZ')),
+  rot = (p) =>
+    p.q
+      ? new Quaternion().fromArray(p.q)
+      : new Quaternion().setFromEuler(new Euler(p.pitch, p.yaw, p.bank, 'YXZ')),
   vec = (p) => new V(p.x, p.y, p.z),
   dir = (p) => new V(0, 0, -1).applyQuaternion(rot(p)),
   dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
@@ -36,23 +39,70 @@ export const peaks = [
   [-250, 0, 200, 345],
   [250, 0, 200, 345],
 ]
-export function ground(x, z) {
-  let h = -30
+// The server and the renderer use the same triangulation (NE–SW diagonal).
+export const cells = 450,
+  spacing = 16,
+  stride = cells + 1,
+  heights = new Float32Array(stride ** 2)
+const noise = rand(4291),
+  table = Float32Array.from({ length: 65536 }, () => noise() * 2 - 1)
+function field(x, z) {
+  let a = Math.floor(x),
+    b = Math.floor(z),
+    u = x - a,
+    v = z - b
+  u *= u * (3 - 2 * u)
+  v *= v * (3 - 2 * v)
+  let f = (i, j) => table[(i & 255) + ((j & 255) << 8)]
+  return (1 - v) * (f(a, b) * (1 - u) + f(a + 1, b) * u) + v * (f(a, b + 1) * (1 - u) + f(a + 1, b + 1) * u)
+}
+for (let i = 0; i < heights.length; i++) {
+  let x = (i % stride) * spacing - 3600,
+    z = Math.floor(i / stride) * spacing - 3600
+  let h = -38,
+    warp = field(x / 168, z / 168),
+    fine = field(x / 55, z / 55),
+    ridge = Math.abs(field(x / 104 + warp * 0.45, z / 192))
   for (let [a, b, w, y] of peaks) {
     let u = ((x - a) ** 2 + (z - b) ** 2) / w ** 2
-    if (u < 1.2) h = Math.max(h, y * (1 - u ** 1.5) - 14)
+    if (u < 1.5) {
+      let d = Math.max(0, u + 0.12 * warp + 0.05 * fine)
+      let peak = 1 - d ** 1.72
+      h = Math.max(h, y * (peak + 0.16 * warp - 0.19 * ridge + 0.05 * fine) - 12)
+    }
   }
-  let river = Math.abs(x - 170 * Math.sin(z / 260))
-  if (z < -800) h = Math.min(h, (river - 115) * 3)
+  if (z < -800) h = Math.min(h, (Math.abs(x - 170 * Math.sin(z / 260)) - 115) * 3)
   let lane = Math.min(Math.abs(x), Math.abs(z), Math.abs(Math.abs(x) - Math.abs(z)) * 0.707)
-  if (x * x + z * z > 420000) h = Math.min(h, 54 + Math.max(0, lane - 63) * 2.65)
-  return h < 0
-    ? 0
-    : h *
-        (1 +
-          0.05 * Math.sin(x * 0.041 + z * 0.016) +
-          0.045 * Math.cos(z * 0.073) +
-          0.08 * Math.sin(z * 0.022 + x * 0.018))
+  if (x * x + z * z > 420000) h = Math.min(h, 45 + Math.max(0, lane - 69) * 2.65)
+  heights[i] = Math.max(-38, h)
+}
+// Short downhill water paths carry sediment, depositing it where the slope softens.
+for (let n = 0; n < 35000; n++) {
+  let i = Math.floor(noise() * heights.length),
+    load = 0
+  for (let k = 0; k < 32 && heights[i] > 12; k++) {
+    let low = i
+    for (let d of [-1, 1, stride, -stride, stride + 1, stride - 1, 1 - stride, -stride - 1])
+      if (heights[i + d] < heights[low]) low = i + d
+    let delta = clamp(((heights[i] - heights[low]) * 0.19 - load) * 0.33, -2, 2.8)
+    heights[i] -= delta
+    load += delta
+    if (low === i) break
+    i = low
+  }
+}
+export function ground(x, z) {
+  let u = (x + 3600) / spacing,
+    v = (z + 3600) / spacing
+  if (u < 0 || v < 0 || u >= cells || v >= cells) return 0
+  let i = Math.floor(u) + stride * Math.floor(v)
+  u %= 1
+  v %= 1
+  const a = heights[i],
+    b = heights[i + 1],
+    c = heights[i + stride],
+    d = heights[i + stride + 1]
+  return Math.max(0, u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v))
 }
 export let blocks = []
 for (let i = 0; i < 9; i++)
@@ -62,23 +112,94 @@ for (let i = 0; i < 9; i++)
       y = ground(x, z)
     if (y > 35 && i !== 4 && j !== 4 && z > 105) blocks.push([x, z, 25 + r() * 14, y + 60 + r() ** 2 * 420])
   }
-export function solid(p) {
-  if (p.y < 208 && Math.abs(p.x - 895) < 24 && Math.abs(p.z - 2214) < 24) return true
-  if (p.y < ground(p.x, p.z) + 3) return true
-  if (Math.abs(p.x) < 240 && Math.abs(p.z) < 40 && p.y > 260 - p.x * p.x * 0.002 && p.y < 314) return true
-  if (p.x > 1300 && p.x < 2400 && p.z > -50 && p.z < 1040)
-    for (let [x, z, w, h] of blocks)
-      if (p.y < h + 3 && Math.abs(p.x - x) < w + 2 && Math.abs(p.z - z) < w + 2) return true
+export const ships = Array.from({ length: 6 }, (_, k) => [(-1) ** k * (230 + 173 * k), 1910 + 97 * k, 0.21 * k])
+export const forest = []
+const patches = new Map(),
+  prng = rand(725)
+for (let i = 0; i < heights.length; i++) {
+  let h = heights[i],
+    x = (i % stride) * spacing - 3600,
+    z = Math.floor(i / stride) * spacing - 3600
   if (
-    Math.abs(p.z - 1650) < 18 &&
-    Math.abs(p.x) < 800 &&
-    (Math.abs(p.y - 148) < 9 || (Math.abs(Math.abs(p.x) - 403) < 13 && p.y < 335))
+    h > 20 &&
+    h < 520 &&
+    Math.abs(h - ground(x + 11, z + 9)) < 9 &&
+    Math.abs(h - ground(x - 9, z + 11)) < 10 &&
+    prng() < 0.53 &&
+    !(x > 1300 && z > 80 && x < 2360 && z < 990)
+  ) {
+    let size = 6 + prng() * 9
+    for (let j = 0; j < 2; j++) {
+      let u = x + prng() * 18 - 9,
+        v = z + prng() * 18 - 9,
+        y = ground(u, v)
+      if (y < 12 || Math.abs(y - h) > 10) continue
+      let tree = [u, y + size * 0.44, v, size, i]
+      forest.push(tree)
+      for (let a = Math.floor((u - size) / 32); a <= Math.floor((u + size) / 32); a++)
+        for (let b = Math.floor((v - size) / 32); b <= Math.floor((v + size) / 32); b++) {
+          const key = a * 512 + b
+          if (!patches.has(key)) patches.set(key, [])
+          patches.get(key).push(tree)
+        }
+    }
+  }
+}
+export function solid(p) {
+  const { x, y, z } = p,
+    ax = Math.abs(x),
+    az = Math.abs(z - 1650)
+  if (y > 920) return false
+  if (y <= ground(x, z)) return true
+  if (y < 560) {
+    const near = patches.get(Math.floor(x / 32) * 512 + Math.floor(z / 32))
+    if (near)
+      for (let [a, b, c, size] of near)
+        if ((x - a) ** 2 + (y - b) ** 2 + (z - c) ** 2 < (size * 0.76) ** 2) return true
+  }
+  if (y < 21 && z > 1870 && z < 2450)
+    for (let [a, b, t] of ships) {
+      let u = Math.abs((x - a) * Math.cos(t) - (z - b) * Math.sin(t)),
+        v = (z - b) * Math.cos(t) + (x - a) * Math.sin(t)
+      if (
+        (u < 9.5 && Math.abs(v) < 30 && y <= 6) ||
+        (u < 7.5 && Math.abs(v - 6) < 12.5 && y <= 13.5) ||
+        (u < 4 && Math.abs(v - 8) < 3 && y <= 19.5)
+      )
+        return true
+    }
+  if (
+    y < 206.5 &&
+    Math.max(Math.abs(x - 895), Math.abs(z - 2214)) <
+      (y < 168 ? 24 - 1.5 * Math.floor(y / 24) : y < 175.5 ? 22 : y < 197 ? 14.5 : 18)
   )
     return true
+  if (ax < 252 && Math.abs(z) < 51 && y < 319 && y > 220 - ax * ax * 0.0024) return true
+  if (x > 1300 && x < 2400 && z > -50 && z < 1040)
+    for (let [a, b, w, h] of blocks) {
+      let d = Math.max(Math.abs(a - x), Math.abs(b - z))
+      if ((d < w + 1.5 && y < h + 5) || (d < w / 2 && y < h + 17)) return true
+    }
+  if (az < 23 && ax < 800) {
+    if ((az <= 18 && Math.abs(y - 148) <= 8) || (Math.abs(ax - 404) < 12.5 && y <= 330)) return true
+    let i = Math.round((ax - 8) / 25),
+      d = Math.abs(ax - i * 25 - 8),
+      top = 178 + 153 * (1 - Math.abs(i - 16) / 16) ** 2
+    if (i >= 0 && i <= 31 && az <= 2.5 && ((d <= 1.5 && y >= 154 && y <= top) || Math.abs(y - top) <= 2.5))
+      return true
+  }
+  if (y <= 150 && Math.hypot(x, z) > 2870) {
+    let a = (Math.round((Math.atan2(x, z) * 8) / tau) * tau) / 8,
+      u = Math.abs(x * Math.cos(a) - z * Math.sin(a)),
+      v = z * Math.cos(a) + x * Math.sin(a) - 3200
+    if ((u < 49 && Math.abs(v) < 82 && y < 120.5) || (u < 32.5 && v > -308 && v < 72 && y > 119 && y < 121))
+      return true
+    if (u < 36.5 && v > -37 && v < 47 && y >= 121 && (u >= 33.5 || v >= 43.5 || y >= 146.5)) return true
+  }
   return false
 }
 export function clear(a, b) {
-  let n = Math.ceil(dist(a, b) / 28)
+  let n = Math.ceil(dist(a, b) / 4)
   for (let i = 1; i < n; i++) if (solid(vec(a).lerp(b, i / n))) return false
   return true
 }
@@ -120,6 +241,8 @@ export function pilot(i, j, name, bot = false) {
     name,
     bot,
     ...spawn(i),
+    q: null,
+    acro: false,
     pitch: 0,
     bank: 0,
     speed: 0,
@@ -239,33 +362,94 @@ function ai(s, p) {
     aim: p.lock < 1 && d < 830 && f.dot(v.normalize()) > 0.952,
   }
 }
+export function orient(p, q) {
+  p.q = q.normalize().toArray()
+  const e = new Euler().setFromQuaternion(q, 'YXZ')
+  p.yaw = e.y
+  p.pitch = e.x
+  p.bank = e.z
+}
+const probes = [
+  [0, -0.8, 0],
+  [0, 0, -6],
+  [0, 0, 5],
+  [0, 1.6, 4],
+  ...[-1, -0.5, 0.5, 1].map((x) => [x, 0.15, 2.3]),
+]
+function impact(p, prev, before) {
+  let q = rot(p),
+    w = [5.6, 5.15, 7.5, 6.95][p.j],
+    steps = Math.max(1, Math.ceil(dist(p, prev) / 1.8))
+  for (let i = 1; i <= steps; i++) {
+    let u = i / steps,
+      o = before.clone().slerp(q, u),
+      center = prev.clone().lerp(p, u)
+    for (let [x, y, z] of probes) {
+      if (solid(new V(x * w, y, z).applyQuaternion(o).add(center))) {
+        Object.assign(p, center)
+        if (!p.bot) orient(p, o)
+        return true
+      }
+    }
+  }
+  return false
+}
 export function move(p, c, dt) {
   let j = p.j,
     b = clamp(c.roll || 0),
     t = clamp(c.pitch || 0),
     free = c.free
   p.age += dt
-  if (free) p.bank = wrap(p.bank - b * roll[j] * dt * 0.01745)
-  else p.bank += clamp(wrap(-b * (c.soft ? 0.72 : 1.13) - p.bank) * 5) * roll[j] * dt * 0.01745
+  if (p.bot) {
+    if (free) p.bank = wrap(p.bank - b * roll[j] * dt * 0.01745)
+    else p.bank += clamp(wrap(-b * (c.soft ? 0.72 : 1.13) - p.bank) * 5) * roll[j] * dt * 0.01745
+  }
   let rate = roll[j] / 135,
     desired = clamp(c.gas || 0, 0, 1) * max[j] + (p.boost > 0 ? 120 : 0)
-  p.speed += clamp((desired - p.speed) * 1.35 - 23 * Math.sin(p.pitch) - 8 * Math.abs(p.bank), -85, 82) * dt
-  if (p.speed < 68 && p.age < 6 && p.y <= 124.01) {
+  p.speed +=
+    clamp((desired - p.speed) * 1.35 - 23 * Math.sin(p.pitch) - 8 * Math.abs(Math.sin(p.bank)), -85, 82) * dt
+  if (p.speed < 68 && p.age < 6 && p.y <= 124.01 && !p.q) {
     p.pitch = 0
     p.bank = 0
     p.y = 124
   } else {
     let turn = (p.speed > 45 ? 1 : 0.45) * rate
-    p.yaw = wrap(
-      p.yaw + dt * turn * (Math.sin(p.bank) * 1.22 - (c.yaw || 0) * 0.62 + Math.sin(p.bank) * t * 0.62),
-    )
-    p.pitch = clamp(
-      p.pitch + dt * (turn * t * 1.14 * Math.cos(p.bank) - (p.speed < 46 ? 0.65 : 0)),
-      -1.54,
-      1.54,
-    )
-    if (p.age < 4.3 && !free && !c.manual && p.pitch < 0.105 && t >= 0)
-      p.pitch = Math.min(0.105, p.pitch + dt * 0.43)
+    if (!p.bot) {
+      // Pitch and roll are increments around the aircraft axes even when inverted.
+      let q = rot(p),
+        authority = (roll[j] * Math.PI) / 180
+      if (Math.abs(b) > 0.88) p.acro = true
+      if (Math.abs(b) < 0.09) p.acro = false
+      let direct = free || p.acro
+      let lateral = new V(1, 0, 0).applyQuaternion(q).y
+      let rollRate = direct ? -b * authority : clamp((-b * (c.soft ? 0.72 : 1.13) - lateral) * 4) * authority
+      if (!b && Math.abs(lateral) < 0.0001) rollRate = 0
+      let pitchRate = turn * t * 1.14
+      if (p.age < 4.3 && !direct && !c.manual && p.pitch < 0.105 && t === 0 && Math.abs(p.bank) < 1.3)
+        pitchRate += Math.min(0.43, (0.105 - p.pitch) / dt)
+      q.multiply(
+        new Quaternion().setFromEuler(
+          new Euler(pitchRate * dt, -(c.yaw || 0) * 0.75 * turn * dt, rollRate * dt, 'YXZ'),
+        ),
+      )
+      if (!direct) q.premultiply(new Quaternion().setFromAxisAngle(new V(0, 1, 0), lateral * turn * 1.22 * dt))
+      if (p.speed < 46)
+        q.premultiply(
+          new Quaternion().setFromAxisAngle(new V(Math.cos(p.yaw), 0, -Math.sin(p.yaw)), -0.65 * dt),
+        )
+      orient(p, q)
+    } else {
+      p.yaw = wrap(
+        p.yaw + dt * turn * (Math.sin(p.bank) * 1.22 - (c.yaw || 0) * 0.62 + Math.sin(p.bank) * t * 0.62),
+      )
+      p.pitch = clamp(
+        p.pitch + dt * (turn * t * 1.14 * Math.cos(p.bank) - (p.speed < 46 ? 0.65 : 0)),
+        -1.54,
+        1.54,
+      )
+      if (p.age < 4.3 && !free && !c.manual && p.pitch < 0.105 && t >= 0)
+        p.pitch = Math.min(0.105, p.pitch + dt * 0.43)
+    }
   }
   let pos = vec(p).addScaledVector(dir(p), p.speed * dt),
     len = pos.length(),
@@ -275,6 +459,7 @@ export function move(p, c, dt) {
     let u = clamp((len - 3550) / 430, 0, 1)
     p.yaw = wrap(p.yaw + clamp(wrap(Math.atan2(pos.x, pos.z) - p.yaw)) * dt * u * 3)
     p.pitch += clamp(-Math.asin(n.y) * 0.3 - p.pitch) * dt * u * 2
+    if (p.q) orient(p, rot({ ...p, q: null }))
     pos.addScaledVector(n, -out * u * p.speed * dt)
   }
   if (len > 3990) pos.clampLength(0, 3990)
@@ -301,18 +486,10 @@ export function step(s, cmd, dt = 1 / 60) {
       continue
     }
     let c = p.bot ? ai(s, p) : cmd[p.i] || {},
-      prev = vec(p)
+      prev = vec(p),
+      before = rot(p)
     move(p, c, dt)
-    if (p.age > 6 && Math.hypot(p.x, p.z) > 2950 && p.y < 152) {
-      for (let i = 0; i < 8; i++) {
-        let a = spawn(i)
-        if (Math.hypot(p.x - a.x, p.z - a.z) < 75 && p.y > 111) {
-          p.y = 155
-          p.pitch = Math.max(0.18, p.pitch)
-        }
-      }
-    }
-    if (solid(p)) {
+    if (impact(p, prev, before)) {
       death(s, p, -1, 'Impacto')
       continue
     }
@@ -412,7 +589,7 @@ export function step(s, cmd, dt = 1 / 60) {
     let d = (m.m ? 430 : 900) * dt,
       a = vec(m),
       b = a.clone().addScaledVector(m.v, d)
-    if (solid(b) || b.length() > 4000) return false
+    if (solid(b) || !clear(a, b) || b.length() > 4000) return false
     let victim,
       near = Infinity
     for (let p of s.planes)

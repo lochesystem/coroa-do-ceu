@@ -11,6 +11,9 @@ import {
   names,
   vec,
   rot,
+  orient,
+  solid,
+  clear,
   dir,
   dist,
   create,
@@ -224,8 +227,29 @@ function equip(i, j) {
   a.hull.clear()
   a.fire.clear()
   a.hull.add(model[j].clone())
+  a.mist = mesh(
+    a.hull,
+    new T.ConeGeometry(6, 5, 32, 1, true),
+    new T.MeshBasicMaterial({
+      map: bloom,
+      transparent: true,
+      opacity: 0.32,
+      depthWrite: false,
+      side: T.DoubleSide,
+    }),
+    0,
+    0,
+    1,
+  )
+  a.mist.rotation.x = -Math.PI / 2
   for (let x of j ? [1, -1] : [1]) {
     let engine = group(a.fire, [0, 0.8, 1.72, 1][j] * x, 0.06, 5)
+    let glow = new T.Sprite(
+      new T.SpriteMaterial({ map: bloom, color: 0x5aafff, blending: T.AdditiveBlending, depthWrite: false }),
+    )
+    glow.position.z = 0.62
+    glow.scale.setScalar(3)
+    engine.add(glow)
     for (let k = 0; k < 3; k++)
       mesh(
         engine,
@@ -244,7 +268,61 @@ const burstMesh = new T.InstancedMesh(new T.IcosahedronGeometry(1), lit(0xffffff
   dummy = new T.Object3D()
 burstMesh.frustumCulled = false
 scene.add(burstMesh)
+const flare = document.createElement('canvas')
+flare.width = flare.height = 128
+const paint = flare.getContext('2d'),
+  grad = paint.createRadialGradient(64, 64, 0, 64, 64, 64)
+;['#ffffffff', '#ffffffe0', '#ffffff72', '#ffffff20', '#ffffff00'].forEach((v, i) =>
+  grad.addColorStop(i / 4, v),
+)
+paint.fillStyle = grad
+paint.fillRect(0, 0, 128, 128)
+const bloom = new T.CanvasTexture(flare)
+const blast = Array.from({ length: 7 }, () => {
+  const sprite = new T.Sprite(
+    new T.SpriteMaterial({ map: bloom, transparent: true, depthWrite: false, blending: T.AdditiveBlending }),
+  )
+  scene.add(sprite)
+  sprite.visible = false
+  return sprite
+})
+const smokeGeo = new T.PlaneGeometry(1, 1)
+const smoke = new T.InstancedMesh(
+  smokeGeo,
+  new T.MeshBasicMaterial({
+    map: bloom,
+    transparent: true,
+    depthWrite: false,
+    opacity: 0.8,
+    side: T.DoubleSide,
+  }),
+  400,
+)
+smoke.frustumCulled = false
+scene.add(smoke)
+const ringFX = mesh(
+  scene,
+  new T.RingGeometry(0.93, 1, 64),
+  new T.MeshBasicMaterial({
+    color: 0xffcc66,
+    transparent: true,
+    depthWrite: false,
+    side: T.DoubleSide,
+    blending: T.AdditiveBlending,
+  }),
+)
+ringFX.visible = false
+let blastT = 9
 function explode(p, size = 1) {
+  if (size === 1) {
+    blastT = 0
+    ringFX.position.copy(p)
+    blast.forEach((sprite, i) => {
+      sprite.position.copy(p).addScaledVector(new V().randomDirection(), i * 1.7)
+      sprite.material.color.set(i === 0 ? 0xff7920 : i % 2 ? 0xffb42d : 0xff5010)
+    })
+  }
+
   for (let i = 0; i < (size === 1 ? 92 : 10); i++)
     flashes.push({
       v: new V().randomDirection().multiplyScalar(Math.random() * 74 * size),
@@ -255,7 +333,23 @@ function explode(p, size = 1) {
       ash: i % 4 === 0,
     })
 }
-function effects(dt) {
+function effects(dt, eye) {
+  let count = 0
+  ringFX.visible = blastT < 0.75
+  if (ringFX.visible) {
+    ringFX.lookAt(eye)
+    ringFX.scale.setScalar(5 + blastT * 55)
+    ringFX.material.opacity = 0.52 * Math.max(0, 1 - blastT / 0.75) ** 2
+  }
+  blastT += dt
+  blast.forEach((sprite, i) => {
+    sprite.visible = blastT < 1.85
+    if (!sprite.visible) return
+    sprite.position.y += dt * i * 1.9
+    sprite.scale.setScalar((i ? 27 : 85) * (1 + blastT * 0.62))
+    sprite.material.opacity = Math.max(0, 1 - blastT / 1.85) ** 1.45 * (i ? 1.6 : 0.9)
+  })
+
   let n = 0
   flashes = flashes.filter((f) => {
     f.t += dt
@@ -263,28 +357,29 @@ function effects(dt) {
     let k = f.t / f.life
     dummy.position.copy(f.p).addScaledVector(f.v, f.t * (1 - k * 0.52))
     dummy.position.y += f.ash ? -16 * f.t * f.t : f.t * 8
-    dummy.scale.setScalar(f.size * (f.ash ? 1.5 : 2 + 9 * Math.sin(k * 3.14)) * (1 - k * k))
-    dummy.rotation.set(k * 5, k * 8, k * 4)
-    dummy.updateMatrix()
-    burstMesh.setMatrixAt(n, dummy.matrix)
-    burstMesh.setColorAt(
-      n++,
-      new T.Color(
-        f.ash
-          ? 0x233241
-          : k < 0.09
-            ? 0xffffcd
-            : k < 0.27
-              ? 0xffad22
-              : k < 0.48
-                ? 0xff5020
-                : k < 0.75
-                  ? 0x643d39
-                  : 0x384556,
-      ),
-    )
+    if (f.ash) {
+      dummy.scale.set(0.74, 0.27, 2.56).multiplyScalar(f.size * (1 - k))
+      dummy.rotation.set(k * 8, k * 11, k * 6)
+      dummy.updateMatrix()
+      burstMesh.setMatrixAt(n, dummy.matrix)
+      burstMesh.setColorAt(n++, new T.Color(k < 0.32 ? 0xffb42e : 0x223044))
+    } else if (count < 400) {
+      dummy.scale.setScalar(f.size * (4 + 19 * Math.sin(k * 2.9)) * (1 - k ** 3))
+      dummy.lookAt(eye)
+      dummy.updateMatrix()
+      smoke.setMatrixAt(count, dummy.matrix)
+      smoke.setColorAt(
+        count++,
+        new T.Color(
+          k < 0.15 ? 0xfff7ab : k < 0.36 ? 0xff8d11 : k < 0.55 ? 0xff3911 : k < 0.78 ? 0x633b36 : 0x343843,
+        ),
+      )
+    }
     return true
   })
+  smoke.count = count
+  smoke.instanceMatrix.needsUpdate = true
+  if (count) smoke.instanceColor.needsUpdate = true
   burstMesh.count = n
   burstMesh.instanceMatrix.needsUpdate = true
   if (n) burstMesh.instanceColor.needsUpdate = true
@@ -398,6 +493,7 @@ function launch(online = false, training = false) {
   previous = 0
   offset = 0
   flashes = []
+  blastT = 9
   fx()
   if (!mobile && !vr && !pad && navigator.userActivation.isActive)
     $('hud')
@@ -459,7 +555,8 @@ function join(id, session) {
         let a = old.planes[me],
           p = player()
         if (dist(a, p) < 95) {
-          for (let k of ['x', 'y', 'z', 'pitch', 'bank', 'yaw'])
+          if (p.q && a.q) orient(p, rot(p).slerp(rot(a), 0.64))
+          for (let k of ['x', 'y', 'z'])
             if (Math.abs(a[k] - p[k]) < 3 || k.length === 1) p[k] += (a[k] - p[k]) * 0.64
         }
       }
@@ -623,7 +720,7 @@ function menu() {
     })
     if (!vr) {
       rect(r - 177, 35, 177, 35, '#071c2ddd')
-      txt('ALFA     /     0.1.1', r - 88, 53, 16, white, 'center')
+      txt('ALFA     /     0.2.0', r - 88, 53, 16, white, 'center')
     }
     return
   }
@@ -771,7 +868,7 @@ function menu() {
       ? [
           'Grip perto do manche e da manete para pegar.',
           'Com retenção, clique no analógico para soltar ou pegar.',
-          'Puxe para subir. Incline de lado para rolar.',
+          'Puxe para o loop. Leve ao limite lateral para girar 360°.',
           'Gatilho do manche dispara. O outro trava e lança ao soltar.',
           'A usa o item. B troca. Y abre o menu. X recentraliza.',
           'Alternativa • analógico direito pilota e esquerdo acelera.',
@@ -783,7 +880,7 @@ function menu() {
           'GameSir    •    esquerdo pilota, direito ajusta potência e leme, LB olha ao redor.',
           'RT atira, LT mira, RB usa o item, X troca, Y muda a câmera, Start abre o menu.',
           'Toque    •    arraste à esquerda para pilotar. Arraste a barra para ajustar potência.',
-          'Dourado indica a coroa. Caixas vermelhas contêm mísseis.',
+          'Loop • mantenha o nariz para cima. Giro 360° • segure no limite lateral.',
         ]
     list.forEach((v, i) => txt(v, l, 214 + i * 54, 23, i % 3 === 0 ? cyan : white))
   }
@@ -1101,7 +1198,7 @@ addEventListener('keydown', (e) => {
     if (e.code === 'Enter') activate(focus < 0 ? 0 : focus)
     return
   }
-  if (replay && e.code === 'Enter') replay.skip = true
+  if (replay && e.code === 'Enter' && !e.repeat && tm - replay.start > 0.48) replay.skip = true
   if (e.code === 'KeyV') toggle()
   if (e.code === 'KeyC') viewYaw = viewPitch = 0
   keys[e.code] = 1
@@ -1321,6 +1418,7 @@ function combat(p, inside) {
   if (inside || (!look && !viewPitch && !viewYaw)) {
     g.save()
     g.translate(center, cy)
+    g.globalAlpha *= clamp(Math.cos(p.pitch) * 4, 0, 1)
     g.rotate(-p.bank)
     let pitchY = clamp(p.pitch * 145, -108, 108)
     for (let sign of [-1, 1]) {
@@ -1531,16 +1629,16 @@ function history(p) {
     trail.push({ t: s.time, planes: s.planes.map((a) => ({ ...a })), shots: s.shots.map((a) => ({ ...a })) })
     if (trail.length > 75) trail.shift()
   }
+  if (p.dead && !replay && !s.events.some((e) => e.t === 'death' && e.i === me && e.id > lastSeq)) {
+    beginReplay({ ...vec(p), i: me, k: -1, extra: 'Impacto' })
+  }
   for (let e of s.events)
     if (e.id > lastSeq) {
       lastSeq = e.id
       let local = e.i === me
       if (e.t === 'death') {
         if (local) {
-          replay = { start: tm, e, frames: trail.slice(), boom: false, skip: pref.noReplay }
-          trail = []
-          release()
-          fx(440, 30, 0.65, 0.93, 'noise')
+          if (p.dead && !replay) beginReplay(e)
         } else {
           explode(e)
           if (dist(p, e) < 900) fx(740, 51, 1.4, 0.65, 'noise')
@@ -1567,40 +1665,71 @@ function history(p) {
   if (!p.dead && replay) {
     replay = null
     flashes = []
+    blastT = 9
     gas = pref.gasAuto ? 0.84 : 0
     viewPitch = viewYaw = 0
     release()
   }
 }
+function beginReplay(e) {
+  replay = { start: tm, e, frames: trail.slice(), boom: false, skip: pref.noReplay }
+  trail = []
+  flashes = []
+  blastT = 9
+  release()
+  viewPitch = viewYaw = 0
+  fx(440, 30, 0.65, 0.93, 'noise')
+}
+function external(v, range) {
+  const target = vec(v),
+    back = dir(v).negate(),
+    side = new V(-back.z, 0, back.x)
+  if (side.length() < 0.1) side.set(1, 0, 0)
+  side.normalize()
+  const up = new V(0, 1, 0)
+  for (let d of [range, range * 0.6, 12]) {
+    for (let k of [0.72, -0.72, 0, 1.6, -1.6, 3, -3]) {
+      let pos = back
+        .clone()
+        .addScaledVector(side, k)
+        .addScaledVector(up, 0.34)
+        .normalize()
+        .multiplyScalar(d)
+        .add(target)
+      pos.y = Math.max(ground(pos.x, pos.z) + 5, pos.y)
+      if (!solid(pos) && clear(pos, target)) return pos
+    }
+  }
+  return target.addScaledVector(up, range)
+}
 function playback() {
   let { frames, e, start } = replay,
     elapsed = Math.max(tm - start, 5 - player().dead),
-    n = frames.length
-  let idx = Math.min(n - 1, Math.max(0, (elapsed * (n - 1)) / 3)),
-    a = frames[Math.floor(idx)],
-    b = frames[Math.ceil(idx)]
-  if (!a) return s
-  let planes = a.planes.map((p, i) => ({ ...p, ...vec(p).lerp(b.planes[i], idx % 1) })),
+    last = frames.length - 1
+  if (last < 0) return s
+  // Follow the recorded clock, slowing down before impact.
+  const end = frames[last].t,
+    stamp = Math.max(frames[0].t, end - Math.max(0, 2.65 - elapsed) ** 1.65 * 0.52)
+  let i = last
+  while (i > 0 && frames[i - 1].t >= stamp) i--
+  let a = frames[Math.max(i - 1, 0)],
+    b = frames[i],
+    u = clamp((stamp - a.t) / (b.t - a.t || 1), 0, 1)
+  let planes = a.planes.map((p, j) => {
+      let v = { ...p, ...vec(p).lerp(b.planes[j], u) }
+      orient(v, rot(p).slerp(rot(b.planes[j]), u))
+      return v
+    }),
     v = planes[me]
-  if (elapsed < 3) v.dead = 0
-  else v.dead = 5
-  if (elapsed >= 3 && !replay.boom) {
-    explode(e)
+  v.dead = elapsed < 2.65 ? 0 : 5
+  if (v.dead && !replay.boom) {
+    explode(vec(e).lerp(external(v, 34), 0.17))
     replay.boom = true
     fx(780, 44, 1.4, 0.84, 'noise')
   }
-  let q = rot(v),
-    pos = vec(v).add(new V(23, 10, 32).applyQuaternion(q))
-  if (planes[e.k]) {
-    let toK = vec(planes[e.k]).sub(v).normalize()
-    pos = vec(v)
-      .addScaledVector(toK, -32)
-      .addScaledVector(new V(toK.z, 0, -toK.x), 16)
-    pos.y += 10
-  }
-  pos.y = Math.max(ground(pos.x, pos.z) + 9, pos.y)
+  let pos = external(v, 29 + clamp((elapsed - 2.1) * 1.2, 0, 1) * 26)
   replayCam.position.copy(pos)
-  replayCam.lookAt(vec(v))
+  replayCam.lookAt(vec(v).add(new V(0, v.dead ? Math.min(7, (elapsed - 2.65) * 5) : 0, 0)))
   return { ...a, planes }
 }
 function renderActors(data, t, hide) {
@@ -1611,7 +1740,9 @@ function renderActors(data, t, hide) {
     a.root.quaternion.copy(rot(p))
     a.root.visible = !(p.dead || p.out || (hide && p.i === me))
     a.shield.visible = p.shield > 0 || p.protect
-    a.fire.scale.z = p.boost ? 2.4 : 1
+    a.mist.visible = !!p.boost && p.speed > 281 && p.speed < 360
+    for (let engine of a.fire.children)
+      engine.scale.z = (p.boost ? 2.35 : 1) * (0.96 + 0.06 * Math.sin(tm * 43 + p.i))
     for (let k = 0; k < 2; k++) {
       let { arr, line } = ribbons[p.i * 2 + k],
         v = new V((k ? 1 : -1) * [5.6, 5.15, 7.5, 6.95][p.j], 0.16, 2.3)
@@ -1692,6 +1823,7 @@ function frame() {
     cam.position.set(0, 0, 0)
     cam.rotation.set(0, 0, 0)
   }
+  let occluded = false
   if (showcase.visible) {
     rig.position.set(0, 790, 1400)
     rig.rotation.set(vr ? 0 : -0.165, 0, 0)
@@ -1700,11 +1832,19 @@ function frame() {
       .add(new V(vr ? 3.45 : 4.38, vr ? 0 : -0.05, vr ? -16 : -13.45).applyQuaternion(rig.quaternion))
     showcase.rotation.set(-0.32, 1.93 + preview + 0.13 * Math.sin(tm * 0.33), 0.34, 'YXZ')
   } else {
-    let v = (rep && vr) || replay?.skip ? { ...here, ...spawn(me), pitch: 0, bank: 0 } : here
+    let v = (rep && vr) || replay?.skip ? { ...here, ...spawn(me), q: null, pitch: 0, bank: 0 } : here
     rig.position.copy(v)
     rig.quaternion.copy(rot(v))
     if (!inside && !vr && !rep) {
       cam.position.set(0, 4.9, 18)
+      const view = cam.position.clone().applyQuaternion(rig.quaternion)
+      for (let t = 0.1; t <= 1.01; t += 0.1) {
+        if (solid(vec(here).addScaledVector(view, t))) {
+          cam.position.multiplyScalar(Math.max(0.04, t - 0.12))
+          if (t < 0.55) occluded = true
+          break
+        }
+      }
       cam.rotation.x = -0.147
     }
     if (!vr && (look || viewYaw || viewPitch)) {
@@ -1733,7 +1873,7 @@ function frame() {
   let showWorld = !!active && !replay?.skip
   if (showWorld) {
     let data = rep ? playback() : s
-    renderActors(data, tm, inside)
+    renderActors(data, tm, inside || occluded)
     if (rep && !vr) {
       rig.position.copy(replayCam.position)
       rig.quaternion.copy(replayCam.quaternion)
@@ -1763,16 +1903,22 @@ function frame() {
     }
   })
   sky(tm, rig.position)
-  effects(dt)
+  effects(dt, rep ? replayCam.position : rig.position)
   audio(playing ? p : null, s, c, pref.volume, pref.effects)
   monitor.visible = false
   ui.m.visible = false
   if (rep && vr) {
-    R.xr.enabled = false
-    R.setRenderTarget(rt)
-    R.render(scene, replayCam)
-    R.setRenderTarget(null)
-    R.xr.enabled = true
+    const previousTarget = R.getRenderTarget()
+    try {
+      R.xr.enabled = false
+      sky(tm, replayCam.position)
+      R.setRenderTarget(rt)
+      R.render(scene, replayCam)
+    } finally {
+      R.setRenderTarget(previousTarget)
+      R.xr.enabled = true
+      sky(tm, rig.position)
+    }
     monitor.visible = true
   }
   g = vr ? ui.x : ctx
@@ -1806,7 +1952,9 @@ function frame() {
       601,
       302,
       55,
-      () => (replay.skip = true),
+      () => {
+        if (replay && tm - replay.start > 0.48) replay.skip = true
+      },
       false,
       true,
     )
