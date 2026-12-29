@@ -1,5 +1,73 @@
+import { gunzipSync } from 'three/examples/jsm/libs/fflate.module.js'
+export async function loadBay(loader) {
+  const kit = {}
+  await Promise.all(
+    ['Baia', 'Ponte', 'Mata', 'Base', 'Cidade', 'Relevo'].map(async (name) => {
+      const response = await fetch('assets/bay/' + name + '.bin?v=040')
+      if (!response.ok) throw Error('Baía / ' + name + ' ' + response.status)
+      const buf = new Uint8Array(await response.arrayBuffer())
+      const bytes = buf[0] === 31 ? gunzipSync(buf) : buf
+      const raw = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length)
+      if (name === 'Relevo') {
+        kit.relief = raw
+        return
+      }
+      const { scene } = await loader.parseAsync(raw, '')
+      scene.traverse((o) => {
+        if (!o.isMesh) return
+        kit[o.name] = o
+        if (['BridgeLights', 'Lamp', 'Taxi'].includes(o.name))
+          o.material = new T.MeshBasicMaterial({ vertexColors: true })
+      })
+    }),
+  )
+  return kit
+}
+function woodland(scene, kit, shades) {
+  // Rebuild only the instance lists when the viewer moves between forest sectors.
+  const prototypes = ['Palm', 'Fir', 'Canopy', 'Grove', 'Distant0', 'Distant1']
+  const trees = forest.map(([x, y, z, k, id], i) => {
+    const species = y - k * 0.44 < 50 ? 0 : y - k * 0.44 > 220 ? 1 : i % 7 === 0 ? 3 : 2
+    const m = new T.Matrix4()
+      .makeRotationY(i * 2.39996)
+      .scale(new V(k, k, k))
+      .setPosition(x, y, z)
+    const tint = new T.Color().setScalar((shades[id] || 1) * (0.78 + (0.42 * ((i * 37) % 71)) / 71))
+    return { x, y, z, m, tint, species }
+  })
+  const batches = prototypes.map((key, i) => {
+    const mesh = new T.InstancedMesh(
+      kit[key].geometry,
+      kit[key].material,
+      trees.filter((t) => (i < 4 ? t.species === i : i === 5 ? t.species === 1 : t.species !== 1)).length,
+    )
+    mesh.frustumCulled = false
+    scene.add(mesh)
+    return mesh
+  })
+  const last = new V(1e6, 0, 0)
+  return (eye) => {
+    if (eye.distanceToSquared(last) < 42 ** 2) return
+    last.copy(eye)
+    for (const b of batches) b.count = 0
+    for (const t of trees) {
+      const d = (eye.x - t.x) ** 2 + (eye.z - t.z) ** 2 + (eye.y - t.y) ** 2
+      if (d > 4750 ** 2) continue
+      const b = batches[d < 550 ** 2 ? t.species : t.species === 1 ? 5 : 4]
+      b.setMatrixAt(b.count, t.m)
+      b.setColorAt(b.count++, t.tint)
+    }
+    for (const b of batches) {
+      b.visible = b.count > 0
+      if (b.visible) {
+        b.instanceMatrix.needsUpdate = true
+        b.instanceColor.needsUpdate = true
+      }
+    }
+  }
+}
 import * as T from 'three'
-import { ships, forest, heights, cells, stride, ground, blocks, spawn, rand, clamp, tau } from './sim.js'
+import { ships, forest, heights, spacing, stride, ground, blocks, spawn, rand, clamp, tau } from './sim.js'
 export const V = T.Vector3,
   box = new T.BoxGeometry(),
   sphere = new T.SphereGeometry(1, 16, 10),
@@ -18,21 +86,7 @@ export function mesh(g, geo, c, x = 0, y = 0, z = 0, X = 1, Y = X, Z = X) {
   m.scale.set(X, Y, Z)
   return m
 }
-export function inst(g, geo, m, n) {
-  let o = new T.InstancedMesh(geo, m, n),
-    d = new T.Object3D()
-  o.count = 0
-  g.add(o)
-  return (x, y, z, w, h, t, c, a = 0) => {
-    d.position.set(x, y, z)
-    d.scale.set(w, h, t)
-    d.rotation.y = a
-    d.updateMatrix()
-    o.setMatrixAt(o.count, d.matrix)
-    o.setColorAt(o.count++, new T.Color(c))
-  }
-}
-export function world(scene) {
+export function world(scene, assets) {
   const sun = new T.DirectionalLight(0xffdfac, 3.05)
   sun.position.set(320, 230, -890)
   scene.add(sun, new T.HemisphereLight(0xbddcff, 0x86706a, 1.24))
@@ -111,57 +165,54 @@ export function world(scene) {
         'varying vec3 v;uniform float time;void main(){v=(modelMatrix*vec4(position,1.)).xyz;float a=v.x*.012+v.z*.007-time;float b=v.x*.005-v.z*.014+time*1.3;gl_Position=projectionMatrix*viewMatrix*vec4(v,1.);}',
       fragmentShader: `varying vec3 v;uniform float time;uniform sampler2D coast;
  void main(){vec2 p=v.xz;vec3 e=normalize(cameraPosition-v);float d=distance(cameraPosition,v);
- float a=sin(p.x*.22+sin(p.y*.16-time)+time)+.6*sin(p.y*.48+p.x*.12+time*1.6)+.38*cos(p.x*1.4-p.y*.7-time);
- vec3 N=normalize(vec3(a*.12,1.,.1*cos(p.x*.14+time+p.y*.13)));
+ vec2 q=p+vec2(6.*sin(.066*p.y+.013*p.x+time*.18),9.*cos(.08*p.x+.016*p.y+time*.24));
+ float a=sin(q.x*.22+sin(q.y*.16-time)+time)+.6*sin(q.y*.48+q.x*.12+time*1.6)+.38*cos(q.x*1.4-q.y*.7-time);
+ a*=1.-.68*smoothstep(300.,2300.,d);
+ vec3 N=normalize(vec3(a*.12,1.,.1*cos(q.x*.14+time+q.y*.13)));
  float f=pow(1.-max(0.,dot(e,N)),3.);
  float s=pow(max(0.,dot(reflect(-e,N),normalize(vec3(.32,.23,-.89)))),140.);
  float depth=texture2D(coast,p/7216.+.5).r;
- float bay=.5+.24*sin(p.x*.005+p.y*.002)+.14*cos(p.y*.009)+.04*a;
+ float bay=.44+.24*sin(p.x*.005+p.y*.002)+.14*cos(p.y*.009)+.04*a;
  vec3 c=mix(vec3(.018,.12,.28),vec3(.01,.49,.62),bay);
  c=mix(c,vec3(.15,.86,.79),smoothstep(.01,.43,depth+.02*a));
  float foam=smoothstep(.32,.46,depth+.038*a+.035*sin(time*2.+depth*62.));
  c=mix(c,vec3(.61,.74,.93),.71*f)+vec3(1.,.73,.39)*(1.3*s+.38*pow(s,.13))+foam*.66;
+ float shadow=(1.-smoothstep(18.,29.,abs(p.y-1795.)))*(1.-smoothstep(740.,800.,abs(p.x+54.)));
+ float pier=abs(abs(p.x)-404.);
+ shadow=max(shadow,(1.-smoothstep(18.,27.,pier))*(1.-smoothstep(0.,320.,abs(p.y-1680.))));
+ float wake=abs(length((p-vec2(404.*sign(p.x),1650.))*vec2(1.33,1.))-42.);
+ c*=1.-shadow*.46;
+ c+=vec3(.6,.77,.76)*(1.-smoothstep(0.,9.,wake))*(.45+.15*a);
  gl_FragColor=vec4(mix(c,vec3(.64,.69,.82),smoothstep(430.,5300.,d)),1.);}`,
     }),
   )
   water.rotation.x = -Math.PI / 2
-  const geo = new T.PlaneGeometry(7200, 7200, cells, cells)
-  geo.rotateX(-Math.PI / 2)
-  let pos = geo.attributes.position,
+  const geo = new T.BufferGeometry()
+  const raw = assets.relief,
+    header = new Uint32Array(raw, 0, 2),
+    data = new DataView(raw)
+  const pos = new Float32Array(header[0] * 3),
     cols = [],
-    trees = inst(scene, new T.IcosahedronGeometry(1), mat(0xffffff), forest.length)
-  for (let i = 0; i < pos.count; i++) {
-    let x = pos.getX(i),
-      z = pos.getZ(i),
-      h = heights[i]
-    pos.setY(i, h)
+    shades = new Float32Array(heights.length)
+  for (let i = 0; i < header[0]; i++) {
+    let u = data.getUint16(8 + i * 8, true),
+      v = data.getUint16(10 + i * 8, true)
+    let x = u * spacing - 3600,
+      z = v * spacing - 3600,
+      h = data.getFloat32(12 + i * 8, true)
+    pos.set([x, h, z], 3 * i)
     let shade = 1
     if (h > 0)
       for (let d = 16; d < 1200; d *= 1.19) {
         let y = ground(x + d * 0.32, z - d * 0.89) - h - 0.23 * d
         shade = Math.min(shade, 1 - 0.57 * clamp(y / (15 + d * 0.032), 0, 1))
       }
+    shades[v * stride + u] = shade
     cols.push(shade, shade * 0.89 + 0.11, shade * 0.68 + 0.32)
   }
-  for (let [u, y, v, k, i] of forest)
-    trees(
-      u,
-      y,
-      v,
-      k * 0.85,
-      k,
-      k * 0.85,
-      new T.Color([0x115052, 0x2e6b49, 0x598635, 0x7f9a40][Math.floor(r() * 4)]).multiplyScalar(cols[i * 3]),
-      r() * 6,
-    )
-  let indices = []
-  for (let i = 0; i < geo.index.count; i += 3) {
-    let a = geo.index.getX(i),
-      b = geo.index.getX(i + 1),
-      c = geo.index.getX(i + 2)
-    if (Math.max(pos.getY(a), pos.getY(b), pos.getY(c)) > 0) indices.push(a, b, c)
-  }
-  geo.setIndex(indices)
+  const updateForest = woodland(scene, assets, shades)
+  geo.setAttribute('position', new T.BufferAttribute(pos, 3))
+  geo.setIndex(new T.BufferAttribute(new Uint16Array(raw, 8 + 8 * header[0], 3 * header[1]), 1))
   geo.computeVertexNormals()
   geo.setAttribute('color', new T.Float32BufferAttribute(cols, 3))
   let terrain = new T.MeshLambertMaterial({ vertexColors: true })
@@ -175,7 +226,35 @@ export function world(scene) {
   grain.minFilter = T.LinearMipmapLinearFilter
   grain.generateMipmaps = true
   grain.needsUpdate = true
+  // Local occlusion baked once. No depth pass per eye.
+  let ao = document.createElement('canvas')
+  ao.width = ao.height = 1536
+  const brush = ao.getContext('2d')
+  brush.fillStyle = 'white'
+  brush.fillRect(0, 0, 1536, 1536)
+  brush.scale(1536 / 7200, 1536 / 7200)
+  brush.translate(3600, 3600)
+  brush.fillStyle = 'rgba(12,21,49,.36)'
+  for (let [x, y, z, k] of forest) {
+    brush.beginPath()
+    brush.ellipse(x - k * 0.21, z + k * 0.56, k * 0.91, k * 1.44, 0.35, 0, tau)
+    brush.fill()
+  }
+  brush.fillStyle = 'rgba(22,32,65,.49)'
+  for (let [x, z, w, h] of blocks) {
+    let length = Math.max(8, h - ground(x, z)) * 0.73
+    brush.beginPath()
+    brush.moveTo(x - w, z - w)
+    brush.lineTo(x + w, z + w)
+    brush.lineTo(x + w - 0.34 * length, z + w + length)
+    brush.lineTo(x - w - 0.34 * length, z + w + length)
+    brush.lineTo(x - w - 0.34 * length, z - w + length)
+    brush.fill()
+  }
+  const shadowMapBay = new T.CanvasTexture(ao)
+  shadowMapBay.flipY = false
   terrain.onBeforeCompile = (shader) => {
+    shader.uniforms.bayShade = { value: shadowMapBay }
     shader.uniforms.grain = { value: grain }
     shader.vertexShader =
       'varying vec3 loc;varying float slopeY;\n' +
@@ -184,7 +263,7 @@ export function world(scene) {
         '#include <begin_vertex>\n loc=position;slopeY=normal.y;',
       )
     shader.fragmentShader =
-      'varying vec3 loc;varying float slopeY;uniform sampler2D grain;\n' +
+      'varying vec3 loc;varying float slopeY;uniform sampler2D grain;uniform sampler2D bayShade;\n' +
       shader.fragmentShader.replace(
         '#include <color_fragment>',
         `
@@ -192,24 +271,26 @@ export function world(scene) {
  vec2 uv=(loc.xz+vec2(.38,.21)*loc.y)/256.;
  vec3 a=texture2D(grain,uv*.023).rgb*.48+texture2D(grain,uv*.1).rgb*.29+texture2D(grain,uv*.4).rgb*.15+texture2D(grain,uv*1.7).rgb*.08;
  float strata=texture2D(grain,vec2((loc.x+loc.z)*.00022,loc.y*.00052+a.x*.004)).r;
+ float vein=texture2D(grain,(loc.xz+vec2(a.y*8.,loc.y*.21))/2580.).g;
+ float lines=sin(loc.y*.37+loc.x*.032+3.*a.x+vein);
+ float split=smoothstep(.1,.29,vein);
  float slope=smoothstep(.52,.9,slopeY+a.x*.35-.19);
- vec3 cliff=mix(vec3(.044,.054,.089),vec3(.68,.51,.36),smoothstep(.3,.83,a.y*.8+strata*.35));
+ vec3 cliff=mix(vec3(.064,.062,.081),vec3(.65,.46,.29),smoothstep(.21,.82,a.y*.61+strata*.24+vein*.18+.06*lines));
  vec3 grass=mix(vec3(.014,.065,.039),vec3(.36,.53,.08),smoothstep(.2,.83,a.x));
- vec3 rock=mix(cliff,grass,slope);
+ vec3 rock=mix(cliff*(.63+.37*split),grass,max(slope,smoothstep(.37,.77,slopeY)*smoothstep(.52,.71,a.r)*.89));
  diffuseColor.rgb*=mix(vec3(.87,.68,.36),rock,smoothstep(2.,18.,loc.y+a.z*6.))*(.52+a.z);
+ diffuseColor.rgb*=texture2D(bayShade,loc.xz/7200.+.5).rgb;
  `,
       )
   }
   mesh(scene, geo, terrain)
-  let build = inst(scene, box, mat(0xffffff), 3800),
-    glow = inst(scene, box, lit(0xffffff), 1700)
-  const facade = mat(0xffffff)
+  const facade = assets.GlassCity.material.clone()
   facade.onBeforeCompile = (shader) => {
     shader.vertexShader =
       'varying vec3 wp; varying vec3 norm;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\n wp=(instanceMatrix*vec4(position,1.)).xyz;norm=normal;',
+        '#include <begin_vertex>\n wp=position;norm=normal;',
       )
     shader.fragmentShader =
       'varying vec3 wp;varying vec3 norm;\n' +
@@ -229,83 +310,33 @@ export function world(scene) {
  `,
       )
   }
-  let tower = inst(scene, box, facade, 100)
-  for (let [x, z, w, h] of blocks) {
-    tower(x, h / 2, z, w * 2, h, w * 2, 0x243350)
-    build(x, h, z, w * 2 + 3, 10, w * 2 + 3, 0xe9e3cd)
-    build(x, h + 10, z, w, 14, w, 0x698091)
-    for (let y = 100; y < h; y += 48) build(x, y, z, w * 2 + 1, 2, w * 2 + 1, 0xdadbea)
-    glow(x + w, h * 0.6, z, 2, h * 0.76, 3, 0xffd694)
+  assets.GlassCity.material = facade
+  const arch = assets.Arch.geometry,
+    baseTint = arch.getAttribute('color')
+  for (let i = 0; i < baseTint.count; i++) {
+    const k = 0.72 + baseTint.getX(i) * 0.55
+    baseTint.setXYZ(i, k, k, k)
   }
-  let arch = new T.BoxGeometry(504, 1, 102, 48, 1, 3),
-    v = arch.attributes.position
-  for (let i = 0; i < v.count; i++) v.setY(i, v.getY(i) > 0 ? 319 : 220 - v.getX(i) ** 2 * 0.0024)
-  arch.computeVertexNormals()
-  arch.setAttribute('color', new T.Float32BufferAttribute(new Array(v.count * 3).fill(0.81), 3))
-  mesh(scene, arch, terrain)
-  // Farol e porto
-  for (let i = 0; i < 7; i++)
-    build(895, 12 + i * 24, 2214, 48 - i * 3, 24, 48 - i * 3, i % 2 ? 0xb63822 : 0xe6e3cd)
-  build(895, 171, 2214, 44, 9, 44, 0x29313b)
-  glow(895, 186, 2214, 29, 22, 29, 0xffda78)
-  build(895, 202, 2214, 36, 9, 36, 0x842a26)
-  let boats = []
-  for (let [x, z, t] of ships) {
-    let a = group(scene, x, 0, z)
-    a.rotation.y = t
-    boats.push(a)
-    mesh(a, box, 0x1a3e51, 0, 2, 0, 19, 8, 60)
-    mesh(a, box, 0xeeeada, 0, 9, 6, 14, 9, 24)
-    mesh(a, box, 0x294766, 0, 12, 6, 15, 3, 25)
-    mesh(a, box, 0xff9140, 0, 17, 8, 8, 5, 6)
-  }
-
-  build(0, 148, 1650, 1600, 16, 36, 0x313d4e)
-  for (let s of [-1, 1]) {
-    build(s * 404, 165, 1650, 25, 330, 45, 0xd3522b)
-    for (let i = 0; i < 32; i++) {
-      let x = s * (i * 25 + 8),
-        h = 24 + 153 * (1 - Math.abs(i - 16) / 16) ** 2
-      build(x, 154 + h / 2, 1650, 3, h, 4, 0xe07448)
-      build(x, 154 + h, 1650, 27, 5, 5, 0xff8e44)
-    }
-  }
+  assets.Arch.material = terrain.clone()
+  assets.Arch.material.side = T.DoubleSide
+  assets.Arch.material.onBeforeCompile = terrain.onBeforeCompile
+  scene.add(assets.Skyline, assets.GlassCity, assets.Arch)
+  const bridge = group(scene, 0, 0, 1650)
+  bridge.add(assets.Pylons, assets.Road, assets.Suspenders, assets.BridgeLights)
+  const lighthouse = group(scene, 895, 0, 2214)
+  lighthouse.add(assets.Beacon, assets.Lamp)
+  const boats = ships.map(([x, z, t]) => {
+    let b = assets.Ship.clone()
+    scene.add(b)
+    b.position.set(x, 0, z)
+    b.rotation.y = t
+    return b
+  })
   for (let i = 0; i < 8; i++) {
     let p = spawn(i),
-      l = (x, y, z, w, h, d, c, o = build) =>
-        o(
-          p.x + x * Math.cos(p.yaw) + z * Math.sin(p.yaw),
-          p.y + y,
-          p.z + z * Math.cos(p.yaw) - x * Math.sin(p.yaw),
-          w,
-          h,
-          d,
-          c,
-          p.yaw,
-        )
-    for (let side of [-1, 1]) {
-      for (let k = 0; k < 7; k++) {
-        l(30 * side, 9, 35 - 11 * k, 2.5, 24, 2.5, 0x455667)
-        l(28 * side, 14, 35 - 11 * k, 0.31, 10, 0.4, 0xaeffff, glow)
-        l(30 * side, -2, 24 - 10 * k, 5, 2, 7, 0xf4ae2a)
-      }
-      for (let k = 0; k < 8; k++) l(side * (7 + k * 2), -2.89, -55, 1, 0.1, 14, 0xe9eae2)
-      for (let k = 0; k < 7; k++) l(side * 23, -2.86, -62 - k * 37, 2, 0.12, 18, 0xe5aa45)
-    }
-    l(0, -64, 0, 98, 121, 164, 0x334759)
-    l(0, -4, -118, 65, 2, 380, 0x405363)
-    l(0, -3.13, -111, 43, 0.27, 358, 0x2a3c4b)
-    for (let k = 0; k < 28; k++) {
-      for (let s of [-1, 1]) l(s * 26, -2.91, 38 - k * 12, 1, 0.12, 8, k % 3 ? 0x85f7ff : 0xffcc50, glow)
-      l(0, -2.92, -k * 11, 1, 0.1, 6, 0xf1dcaa)
-    }
-    for (let s of [-1, 1]) {
-      l(35 * s, 11, 6, 3, 29, 86, 0x172737)
-      l(32 * s, 4, 10, 2, 2, 74, 0xffbd52, glow)
-    }
-    l(0, 24, 6, 72, 3, 85, 0x172737)
-    l(0, 10, 45, 70, 29, 3, 0x273244)
-    for (let k = -3; k < 4; k++) l(k * 9, 22, 10, 1, 1, 66, 0xc4ffff, glow)
+      hangar = group(scene, p.x, p.y, p.z)
+    hangar.rotation.y = p.yaw
+    hangar.add(assets.Hangar.clone(), assets.Taxi.clone())
   }
   let dome = mesh(
     scene,
@@ -332,6 +363,7 @@ export function world(scene) {
       b.rotation.z = Math.sin(t + x) * 0.038
     }
     dome.material.uniforms.time.value = water.material.uniforms.time.value = t
+    updateForest(eye)
     sky.position.copy(eye)
   }
 }

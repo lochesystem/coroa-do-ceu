@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { V, box, sphere, lit, mesh, world, crown, group } from './world.js'
+import { V, box, sphere, lit, mesh, loadBay, world, crown, group } from './world.js'
 import {
   jets,
   airframes,
@@ -73,8 +73,8 @@ const saveSize = () => {
 }
 saveSize()
 addEventListener('resize', saveSize)
-const sky = world(scene),
-  base = group(scene),
+let sky, door
+const base = group(scene),
   showcase = group(scene),
   cabin = group(rig),
   control = group(cabin),
@@ -172,9 +172,6 @@ const emblem = crown(scene),
   )
 const plumes = [],
   hues = [0xff7143, 0x4bedff, 0xffde47, 0x7aff92, 0xbb85ff]
-let door = mesh(scene, box, 0x283e4d, 0, 0, 0, 67, 27, 1)
-for (let i = -4; i <= 4; i++)
-  mesh(door, box, lit(i === 0 ? 0xffdc4c : 0x55ccd4), i * 0.106, 0, 0.55, 0.005, 0.84, 0.06)
 for (let i = 0; i < 16; i++) {
   let a = group(scene),
     c = hues[i % 5]
@@ -392,11 +389,17 @@ function effects(dt, eye) {
 }
 const loader = new GLTFLoader()
 async function boot() {
-  let all = await Promise.all(
-    ['Jet', 'Cabin'].flatMap((n) =>
-      [0, 1, 2, 3].map(async (j) => (await loader.loadAsync('assets/' + n + j + '.glb?v=030')).scene),
+  const [assets, all] = await Promise.all([
+    loadBay(loader),
+    Promise.all(
+      ['Jet', 'Cabin'].flatMap((n) =>
+        [0, 1, 2, 3].map(async (j) => (await loader.loadAsync('assets/' + n + j + '.glb?v=030')).scene),
+      ),
     ),
-  )
+  ])
+  sky = world(scene, assets)
+  door = assets.Door
+  scene.add(door)
   model = all.slice(0, 4)
   cab = all.slice(4)
   for (let i = 0; i < 4; i++) {
@@ -740,7 +743,7 @@ function menu() {
     })
     if (!vr) {
       rect(r - 177, 35, 177, 35, '#071c2ddd')
-      txt('ALFA     /     0.3.0', r - 88, 53, 16, white, 'center')
+      txt('ALFA     /     0.4.0', r - 88, 53, 16, white, 'center')
     }
     return
   }

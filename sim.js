@@ -154,8 +154,18 @@ export function solid(p) {
   if (y < 560) {
     const near = patches.get(Math.floor(x / 32) * 512 + Math.floor(z / 32))
     if (near)
-      for (let [a, b, c, size] of near)
-        if ((x - a) ** 2 + (y - b) ** 2 + (z - c) ** 2 < (size * 0.76) ** 2) return true
+      for (let [a, b, c, size] of near) {
+        let t = (y - b) / size,
+          d = ((x - a) ** 2 + (z - c) ** 2) / (size * size),
+          base = b - size * 0.44
+        if (t < -0.8 || t > 1.34) continue
+        if (d < 0.014 && t < 0.65) return true
+        if (base < 50) {
+          if (t > 0.39 && t < 1.1 && d < 0.8) return true
+        } else if (base > 220) {
+          if (t > -0.16 && d < (0.84 - 0.55 * t) ** 2) return true
+        } else if (d + ((t - 0.3) * 0.92) ** 2 < 0.75) return true
+      }
   }
   if (y < 21 && z > 1870 && z < 2450)
     for (let [a, b, t] of ships) {
@@ -168,25 +178,61 @@ export function solid(p) {
       )
         return true
     }
-  if (
-    y < 206.5 &&
-    Math.max(Math.abs(x - 895), Math.abs(z - 2214)) <
-      (y < 168 ? 24 - 1.5 * Math.floor(y / 24) : y < 175.5 ? 22 : y < 197 ? 14.5 : 18)
-  )
-    return true
-  if (ax < 252 && Math.abs(z) < 51 && y < 319 && y > 220 - ax * ax * 0.0024) return true
-  if (x > 1300 && x < 2400 && z > -50 && z < 1040)
-    for (let [a, b, w, h] of blocks) {
-      let d = Math.max(Math.abs(a - x), Math.abs(b - z))
-      if ((d < w + 1.5 && y < h + 5) || (d < w / 2 && y < h + 17)) return true
+  if (y < 206.5 && Math.abs(x - 895) < 39 && Math.abs(z - 2214) < 39) {
+    const radius =
+      y < 10
+        ? 35
+        : y < 15
+          ? 29
+          : y < 164
+            ? 24 - y / 16
+            : y < 180
+              ? 22
+              : y < 195
+                ? 15
+                : y < 199
+                  ? 18
+                  : 18 - (y - 199) * 2
+    if ((x - 895) ** 2 + (z - 2214) ** 2 < radius ** 2) return true
+  }
+  if (ax < 252 && Math.abs(z) < 50 && y < 320 && y > 220 - ax * ax * 0.0024) return true
+  if (x > 1300 && x < 2400 && z > -50 && z < 1040) {
+    for (let i = 0; i < blocks.length; i++) {
+      const [a, b, w, h] = blocks[i],
+        u = Math.abs(a - x),
+        v = Math.abs(b - z),
+        style = i % 4
+      let r = style === 1 && y > h * 0.66 ? w * 0.84 : w
+      if (u <= r + 1 && v <= r + 1 && u + v <= r * (2 - [0.15, 0.2, 0.31, 0.49][style]) + 2 && y < h + 4)
+        return true
+      if (Math.max(u, v) < w * 0.51 && y < h + 17) return true
     }
-  if (az < 23 && ax < 800) {
-    if ((az <= 18 && Math.abs(y - 148) <= 8) || (Math.abs(ax - 404) < 12.5 && y <= 330)) return true
-    let i = Math.round((ax - 8) / 25),
-      d = Math.abs(ax - i * 25 - 8),
-      top = 178 + 153 * (1 - Math.abs(i - 16) / 16) ** 2
-    if (i >= 0 && i <= 31 && az <= 2.5 && ((d <= 1.5 && y >= 154 && y <= top) || Math.abs(y - top) <= 2.5))
-      return true
+  }
+  if (az < 41 && ax <= 801 && y < 346) {
+    const dx = Math.abs(ax - 404)
+    if (az <= 18 && y >= 140 && y <= 159) return true
+    if ((dx < 28 && az < 40.5 && y < 16) || (dx < 20 && az < 32 && y < 28)) return true
+    if (dx <= 13.5 && Math.abs(az - 21) <= 7.5 && y <= 341) return true
+    if (dx <= 11.5 && az <= 16) {
+      if ([66, 126, 268, 311].some((h) => Math.abs(y - h) < 6)) return true
+      if (dx <= 3.1)
+        for (let [a, b] of [
+          [32, 60],
+          [72, 120],
+          [274, 305],
+        ])
+          if (y >= a && y <= b && Math.abs(az - Math.abs(((y - a) / (b - a)) * 30 - 15)) < 3.4) return true
+    }
+    if (Math.abs(az - 17) < 2.4 && y > 156) {
+      const t = (x) => 178 + 153 * (1 - Math.abs(x - 404) / 404) ** 2,
+        a = Math.floor(ax / 20) * 20
+      const top = t(a) + ((t(a + 20) - t(a)) * (ax - a)) / 20
+      if (
+        Math.abs(y - top) < 2.5 ||
+        (Math.abs(az - 17) < 1 && Math.abs(ax - Math.round(ax / 20) * 20) < 1 && y < top)
+      )
+        return true
+    }
   }
   if (y <= 150 && Math.hypot(x, z) > 2870) {
     let a = (Math.round((Math.atan2(x, z) * 8) / tau) * tau) / 8,
@@ -194,6 +240,8 @@ export function solid(p) {
       v = z * Math.cos(a) + x * Math.sin(a) - 3200
     if ((u < 49 && Math.abs(v) < 82 && y < 120.5) || (u < 32.5 && v > -308 && v < 72 && y > 119 && y < 121))
       return true
+    if (u > 24 && u < 28 && v < -80 && v > -302 && y > 106 && y < 120) return true
+    if (u >= 29 && u < 34 && v > -33 && v < 37 && y > 121 && y < 145) return true
     if (u < 36.5 && v > -37 && v < 47 && y >= 121 && (u >= 33.5 || v >= 43.5 || y >= 146.5)) return true
   }
   return false

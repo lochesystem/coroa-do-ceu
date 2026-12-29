@@ -73,7 +73,10 @@ for (let j = 0; j < 4; j++) {
   assert.equal(a.dead, 0)
   assert.equal(a.q, null)
 }
-assert.ok(solid({ x: 404, y: 240, z: 1650 }))
+assert.ok(!solid({ x: 404, y: 240, z: 1650 }), 'vão entre as pernas da torre')
+assert.ok(solid({ x: 404, y: 240, z: 1671 }))
+assert.ok(solid({ x: 200, y: 194, z: 1667 }))
+assert.ok(!solid({ x: 200, y: 194, z: 1650 }))
 assert.ok(!solid({ x: 0, y: 120, z: 1650 }))
 assert.ok(solid({ x: 0, y: 245, z: 0 }))
 console.log('Encosta, retorno, ponte e arco OK')
@@ -105,3 +108,36 @@ for (let j = 0; j < 4; j++) {
   assert.equal(a.dead, 5)
 }
 console.log('8 GLBs, pivôs e colisão lateral das quatro asas OK')
+
+import { gunzipSync } from 'node:zlib'
+import { heights, stride, spacing } from './sim.js'
+const raw = gunzipSync(readFileSync('assets/bay/Relevo.bin'))
+const n = raw.readUInt32LE(0),
+  faces = raw.readUInt32LE(4),
+  indices = []
+assert.equal(raw.length, 8 + 8 * n + 6 * faces)
+for (let i = 0; i < n; i++) {
+  let u = raw.readUInt16LE(8 + i * 8),
+    v = raw.readUInt16LE(10 + i * 8)
+  indices.push(v * stride + u)
+  assert.equal(raw.readFloatLE(12 + i * 8), heights[v * stride + u])
+}
+for (let i = 0; i < faces; i++) {
+  const a = Array.from({ length: 3 }, (_, j) => indices[raw.readUInt16LE(8 + 8 * n + 6 * i + 2 * j)])
+  const expected = a.map((k) => heights[k]).reduce((x, y) => x + y) / 3
+  const x = (a.reduce((v, k) => v + (k % stride), 0) * spacing) / 3 - 3600,
+    z = (a.reduce((v, k) => v + Math.floor(k / stride), 0) * spacing) / 3 - 3600
+  assert.ok(Math.abs(ground(x, z) - Math.max(0, expected)) < 1e-6)
+}
+console.log(n, 'vértices e', faces, 'triângulos do Blender alinhados com o servidor')
+for (let j = 0; j < 4; j++)
+  for (let y of [88, 151, 218]) {
+    let s = create(false, true, false),
+      a = (s.planes[0] = pilot(0, j, 'Ponte'))
+    s.time = 1
+    Object.assign(a, { y, z: 1860, x: 0, speed: 175, age: 10 })
+    for (let k = 0; k < 150 && !a.dead && a.z >= 1510; k++) step(s, [{ gas: 0.97 }])
+    assert.equal(a.deaths, y === 151 ? 1 : 0)
+    if (y !== 151) assert.ok(a.z < 1510)
+  }
+console.log('12 voos sob, contra e sobre a ponte OK')

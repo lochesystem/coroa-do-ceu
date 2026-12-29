@@ -1,9 +1,30 @@
 # Coroa do Céu • Twin Tails
-### Alfa 0.3.0
+### Alfa 0.4.0
 
-[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.3.0) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
+[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.4.0) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
 
 Dispute uma única coroa na Baía da Coroa. Decole, atravesse o marcador dourado e sobreviva por cinco minutos. O piloto que acertar o tiro fatal fica com a coroa. O tempo reinicia a cada transferência, exceto quando a sala escolhe **Tempo herdado**. Em caso de colisão fatal a coroa fica livre. Quem cai vê a cena por fora e volta à garagem em cinco segundos.
+
+## Baía da Coroa • 0.4.0
+
+A ponte suspensa está diante da pista 1. Há um canal navegável sob o tabuleiro e um vão entre as duas linhas de cabos. Entre em **Treino livre** para percorrer a cidade, o arco central, o farol e as ilhas.
+
+### Modelagem e exportação
+
+Na raiz do projeto, com as dependências instaladas, execute em sequência
+
+```sh
+node tools/bay-input.mjs
+blender -b -t 8 -P tools/bay.py
+node tests.mjs
+npm run build
+```
+
+A rotina usa o Blender 4.3.2 e sobrescreve Baia-da-Coroa.blend e as exportações em assets/bay. Guarde edições manuais com outro nome. O arquivo reúne a maquete em escala real, 53 torres, oito bases, seis barcos, quatro tipos de árvores e as malhas simplificadas. Para inspecionar as cores no Blender, use cor por vértice ou visualização de materiais.
+
+O jogo carrega cinco pacotes GLB comprimidos com gzip e uma malha compacta de terreno. Relevo.bin guarda as dimensões da malha em dois uint32, as coordenadas na grade em dois uint16, a altitude em float32 e os índices dos triângulos em uint16, em little-endian. O teste verifica a altura dos vértices e o centro de cada triângulo contra sim.js. Mantenha a grade e a diagonal de cada célula ao editar.
+
+Para reduzir o custo no VR, o navegador distribui instâncias da vegetação conforme a distância. Os navios oscilam no mar. Céu, oceano animado, domo, sombras aproximadas, luz das janelas, porta em movimento e efeitos de combate são controlados no cliente. A cena do Blender contém uma superfície de água de referência. A posição de colisão dos navios é fixa. Copas, construções e estruturas usam volumes aproximados, sem colisão individual para todos os detalhes decorativos.
 
 ## Hangar da versão 0.3.0
 
@@ -55,7 +76,7 @@ O replay aparece em uma tela estável no hangar em VR. Em Opções é possível 
 Use Node 22 ou posterior. Execute npm ci e npm run build. Inicie o servidor com npm start e, em outro terminal, execute python -m http.server 8340. Abra http://localhost:8340. O cliente em localhost usa a porta 8080 para o WebSocket. O Pages usa o serviço independente no Render. Não exponha um servidor de desenvolvimento na internet.
 
 - sim.js contém o passo fixo de 60 Hz, regras, terreno, colisões e bots. server.mjs mantém salas temporárias em memória e distribui estados a 20 Hz. Depois de uma desconexão, o cliente tenta recuperar o assento por até cinco segundos. Reiniciar o processo encerra as salas.
-- client.js contém interface, controles, WebXR, previsão local e histórico de replay. world.js gera a arena. audio.js mistura uma composição original de 60 segundos por trechos e efeitos sintetizados.
+- client.js contém interface, controles, WebXR, previsão local e histórico de replay. world.js monta as malhas da arena e aplica os efeitos. audio.js mistura uma composição original de 60 segundos por trechos e efeitos sintetizados.
 - assets contém os modelos Blender e GLB. Jet e Cabin de 0 a 3 correspondem à ordem do hangar. Para reconstruir no Blender 4.3, a partir da raiz use blender -b -P tools/fleet.py. As peças de interação, os mostradores e as mãos são montados no navegador.
 - A referência de interação foi F-Zone VR, revisão 1af80333178e4dcf9cf51d32d239bcd825a42a6d. Este jogo tem código e arte próprios.
 - node tests.mjs verifica as 32 combinações de jato e garagem, abate, transferência, retorno e relógio de cinco minutos. Com o servidor local ativo, use node testserver.mjs e node reconnect.mjs. Para testar as salas públicas use node testserver.mjs wss://coroa-do-ceu.onrender.com.
