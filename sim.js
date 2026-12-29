@@ -73,7 +73,7 @@ export function move(p,c,dt){
  let turn=(p.speed>45?1:.45)*rate
  p.yaw=wrap(p.yaw+dt*turn*(Math.sin(p.bank)*1.22-(c.yaw||0)*.62+Math.sin(p.bank)*t*.62))
  p.pitch=clamp(p.pitch+dt*(turn*t*1.14*Math.cos(p.bank)-(p.speed<46?.65:0)),-1.54,1.54)
- if(p.age<4.3&&!free&&p.pitch<.17&&t>=0)p.pitch=Math.min(.17,p.pitch+dt*.43)
+ if(p.age<4.3&&!free&&p.pitch<.105&&t>=0)p.pitch=Math.min(.105,p.pitch+dt*.43)
  }
  let pos=vec(p).addScaledVector(dir(p),p.speed*dt),len=pos.length(),n=pos.clone().normalize(),out=n.dot(dir(p))
  if(len>3550&&out>0){
@@ -93,7 +93,7 @@ export function step(s,cmd,dt=1/60){
  for(let box of s.boxes)box.cd=Math.max(0,box.cd-dt)
  for(let p of s.planes){
  if(p.out)continue
- if(p.dead){p.dead=Math.max(0,p.dead-dt);if(!p.dead){let old={...p};Object.assign(p,pilot(p.i,p.j,p.name,p.bot));for(let k of ['kills','deaths','steals','best','hold','hits','fired','assists'])p[k]=old[k]}continue}
+ if(p.dead){p.dead=Math.max(0,p.dead-dt);if(!p.dead){let old={...p};p.aggressive=false;Object.assign(p,pilot(p.i,p.j,p.name,p.bot));for(let k of ['kills','deaths','steals','best','hold','hits','fired','assists'])p[k]=old[k]}continue}
  let c=p.bot?ai(s,p):cmd[p.i]||{},prev=vec(p)
  move(p,c,dt)
  if(solid(p)){death(s,p,-1,'Impacto');continue}

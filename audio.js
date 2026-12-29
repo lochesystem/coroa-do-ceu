@@ -1,0 +1,32 @@
+let ac,music,bus,motor,noise,mg,track,shot=0,last='',vol=1
+export function init(){
+ if(ac){ac.resume();return}
+ ac=new AudioContext();ac.resume()
+ bus=ac.createGain();bus.gain.value=.52;bus.connect(ac.destination)
+ let buf=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate),a=buf.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1
+ noise=()=>{let n=ac.createBufferSource();n.buffer=buf;n.loop=true;return n}
+ mg=ac.createGain();mg.gain.value=0;mg.connect(bus)
+ motor=ac.createOscillator();motor.type='triangle';motor.connect(mg);motor.start()
+ let n=noise(),f=ac.createBiquadFilter();f.frequency.value=1250;n.connect(f).connect(mg);n.start()
+ fetch('assets/sky.mp3').then(v=>v.arrayBuffer()).then(v=>ac.decodeAudioData(v)).then(b=>{track=b;last=''})
+}
+export function fx(a=540,b=880,len=.11,v=.2,type='sine',pan=0){
+ if(!ac)return
+ const t=ac.currentTime,g=ac.createGain(),o=type==='noise'?noise():ac.createOscillator(),f=ac.createBiquadFilter(),p=ac.createStereoPanner()
+ if(type!=='noise'){o.type=type;o.frequency.setValueAtTime(a,t);o.frequency.exponentialRampToValueAtTime(b,t+len)}
+ else{f.frequency.setValueAtTime(a,t);f.frequency.exponentialRampToValueAtTime(b,t+len)}
+ g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0001,t+len)
+ p.pan.value=pan;o.connect(f).connect(g).connect(p).connect(bus);o.start();o.stop(t+len)
+}
+export function audio(p,s,c,volume,effects){
+ if(!ac)return;let t=ac.currentTime
+ bus.gain.setTargetAtTime(effects*.6,t,.08)
+ mg.gain.setTargetAtTime(p&&!p.dead?.08+p.speed/975:0,t,.1)
+ if(p){motor.frequency.setTargetAtTime(47+p.j*13+p.speed*.73,t,.09)
+ if(c.fire&&!p.hot&&!p.dead&&t>shot&&s.time>0){shot=t+.065;fx(1800,170,.14,.68,'noise');fx(155,38,.12,.42,'sawtooth')}}
+ if(!track)return
+ let k=!p||s.win>=0?0:p.i===s.king||s.left<60?2:1
+ if(last!==k){if(music){music.g.gain.setTargetAtTime(0,t,.25);music.o.stop(t+2)}
+ let o=ac.createBufferSource(),g=ac.createGain();o.buffer=track;o.loop=true;o.loopStart=[0,15,45][k];o.loopEnd=[15,45,59.97][k];o.connect(g).connect(ac.destination);g.gain.value=0;o.start(t,o.loopStart);music={o,g};last=k}
+ music.g.gain.setTargetAtTime(volume*(p?.21:.32),t,.3)
+}
