@@ -1,9 +1,22 @@
 # Coroa do Céu • Twin Tails
-### Alfa 0.2.0
+### Alfa 0.3.0
 
-[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.2.0) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
+[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.3.0) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
 
 Dispute uma única coroa na Baía da Coroa. Decole, atravesse o marcador dourado e sobreviva por cinco minutos. O piloto que acertar o tiro fatal fica com a coroa. O tempo reinicia a cada transferência, exceto quando a sala escolhe **Tempo herdado**. Em caso de colisão fatal a coroa fica livre. Quem cai vê a cena por fora e volta à garagem em cinco segundos.
+
+## Hangar da versão 0.3.0
+
+Em **Aeronaves**, escolha um modelo, use os botões de giro e entre em **Experimentar cabine**. A posição de cada assento da versão anterior é preservada.
+
+| Modelo | Exterior | Cabine |
+|---|---|---|
+| Andorinha | Asas avançadas, canards e uma turbina | Arco curvo, velocímetro com escala linear e luz azul |
+| Falcão | Interceptador com nariz longo e duas derivas inclinadas | Manche lateral, barras vermelhas e estrutura facetada |
+| Condor | Duas turbinas altas, asas largas e suportes externos | Estrutura reforçada e instrumentos circulares âmbar |
+| Arraia | Asa integrada à fuselagem com borda traseira recortada | Arco recuado, faixas espelhadas e acabamento verde |
+
+Os arquivos editáveis ficam em **assets/Jet0.blend** a **Jet3.blend** e **assets/Cabin0.blend** a **Cabin3.blend**, na ordem acima. Para gerar as malhas novamente, execute `blender -b -P tools/fleet.py` na raiz com Blender 4.3.2. Esse processo sobrescreve os oito projetos e os respectivos GLBs. Salve alterações manuais antes de gerar novamente. Cada cabine exporta Grip e Power separadamente. O jogo os reposiciona nos pivôs calibráveis do piloto. Se mudar as dimensões, ajuste também airframes em sim.js.
 
 ## Primeiro voo
 
@@ -49,6 +62,6 @@ Use Node 22 ou posterior. Execute npm ci e npm run build. Inicie o servidor com 
 
 ## Limites desta alfa
 
-A arena usa erosão simplificada por transporte de sedimentos, reflexos de um panorama gerado em memória, janelas com paralaxe, terreno procedural, cores por inclinação e altura, atmosfera e ondas por shaders, espuma aproximada, instanciamento, grade hexagonal e partículas. A água, as nuvens e a destruição são estilizadas. Faltam a simulação volumétrica completa, fratura real das peças, animação detalhada das superfícies de voo, interiores urbanos completos e parte dos efeitos de clima e do áudio espacial previstos no conceito. As cabines compartilham a arquitetura do painel.
+A arena usa erosão simplificada por transporte de sedimentos, reflexos de um panorama gerado em memória, janelas com paralaxe, terreno procedural, cores por inclinação e altura, atmosfera e ondas por shaders, espuma aproximada, instanciamento, grade hexagonal e partículas. A água, as nuvens e a destruição são estilizadas. Faltam a simulação volumétrica completa, fratura real das peças, animação detalhada das superfícies de voo, interiores urbanos completos e parte dos efeitos de clima e do áudio espacial previstos no conceito. Os quatro painéis têm a mesma área central para o radar. Os mostradores auxiliares físicos e os interruptores laterais são decorativos.
 
 O multiplayer é por convite, sem fila pública ou conta. A simulação é arcade, com aproximações de colisão. O serviço foi testado com dois clientes, não com oito jogadores humanos. Faltam medições sustentadas no Quest, calibração física do manche em diferentes alturas, teste com GameSir real e avaliação de equilíbrio das partidas longas. Não há certificação de 72 Hz.

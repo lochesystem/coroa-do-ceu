@@ -369,23 +369,73 @@ export function orient(p, q) {
   p.pitch = e.x
   p.bank = e.z
 }
-const probes = [
-  [0, -0.8, 0],
-  [0, 0, -6],
-  [0, 0, 5],
-  [0, 1.6, 4],
-  ...[-1, -0.5, 0.5, 1].map((x) => [x, 0.15, 2.3]),
+// Wing trailing corners, nozzle centres, leading edge and control surfaces
+// in the same local frame as the Blender models.
+export const airframes = [
+  {
+    tip: [5.57, 0.105, -0.73],
+    engine: [0, 0.06, 4.98],
+    nose: 6.73,
+    wing: [3.4, 0.15, -0.45],
+    fin: [1.37, 2.19, 3.9],
+    gun: 1.65,
+  },
+  {
+    tip: [5.12, 0.105, 3.31],
+    engine: [0.815, 0.04, 5.12],
+    nose: 8.56,
+    wing: [3, 0.15, 1.71],
+    fin: [1.97, 2.59, 3.69],
+    gun: 1.78,
+  },
+  {
+    tip: [7.45, 0.105, 0.85],
+    engine: [2.04, 0.86, 3.39],
+    nose: 6.13,
+    wing: [4.5, 0.15, -0.4],
+    fin: [3.23, 1.93, 4.22],
+    gun: 2.41,
+  },
+  {
+    tip: [6.92, 0.105, 2.29],
+    engine: [1.34, 0.11, 3.63],
+    nose: 7.08,
+    wing: [3.5, 0.15, 0.63],
+    fin: [5.31, 0.93, 2.47],
+    gun: 2.1,
+  },
 ]
+const probes = airframes.map(({ tip, engine, nose, wing, fin }, i) => [
+  [0, -0.8, 0],
+  [0, -0.15, -nose],
+  [0, 0, [4.98, 4.6, 4.2, 3.28][i]],
+  [0, [1.54, 1.37, 1.71, 1.3][i], -1.7],
+  ...[-1, 1].flatMap((k) =>
+    [
+      tip,
+      wing,
+      fin,
+      engine,
+      ...(i === 2
+        ? [
+            [2.04, 1.74, 0.1],
+            [5.27, -0.865, -0.25],
+          ]
+        : i === 0
+          ? [[5.65, 0.91, -1]]
+          : []),
+    ].map(([x, y, z]) => [x * k, y, z]),
+  ),
+])
 function impact(p, prev, before) {
   let q = rot(p),
-    w = [5.6, 5.15, 7.5, 6.95][p.j],
     steps = Math.max(1, Math.ceil(dist(p, prev) / 1.8))
   for (let i = 1; i <= steps; i++) {
     let u = i / steps,
       o = before.clone().slerp(q, u),
       center = prev.clone().lerp(p, u)
-    for (let [x, y, z] of probes) {
-      if (solid(new V(x * w, y, z).applyQuaternion(o).add(center))) {
+    for (let [x, y, z] of probes[p.j]) {
+      if (solid(new V(x, y, z).applyQuaternion(o).add(center))) {
         Object.assign(p, center)
         if (!p.bot) orient(p, o)
         return true
@@ -558,8 +608,8 @@ export function step(s, cmd, dt = 1 / 60) {
     if (p.heat < 0.28) p.hot = false
     let gun = c.fire && !p.hot && !p.cool
     if (m || gun) {
-      let pos = vec(p).addScaledVector(f, 8)
-      if (!m) pos.add(new V(p.fired % 2 ? 1.65 : -1.65, -0.25, 0).applyQuaternion(rot(p)))
+      let pos = vec(p).addScaledVector(f, airframes[p.j].nose + 0.35)
+      if (!m) pos.add(new V((p.fired % 2 ? 1 : -1) * airframes[p.j].gun, -0.25, 0).applyQuaternion(rot(p)))
       let shot = { ...pos, v: f, k: p.i, life: m ? 6 : 1.23, target: m ? p.target : -1, m: !!m }
       s.shots.push(shot)
       p.fired++

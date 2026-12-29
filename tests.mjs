@@ -77,3 +77,31 @@ assert.ok(solid({ x: 404, y: 240, z: 1650 }))
 assert.ok(!solid({ x: 0, y: 120, z: 1650 }))
 assert.ok(solid({ x: 0, y: 245, z: 0 }))
 console.log('Encosta, retorno, ponte e arco OK')
+
+import { airframes } from './sim.js'
+import { readFileSync } from 'node:fs'
+for (let j = 0; j < 4; j++) {
+  const { tip, engine } = airframes[j]
+  for (const prefix of ['Jet', 'Cabin']) {
+    const bytes = readFileSync('assets/' + prefix + j + '.glb')
+    assert.equal(bytes.readUInt32LE(8), bytes.length)
+    const gltf = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)))
+    const nodes = gltf.nodes.map((n) => n.name)
+    assert.ok(nodes.includes(prefix + j))
+    if (prefix === 'Cabin') {
+      assert.ok(nodes.includes('Grip') && nodes.includes('Power'))
+    } else {
+      const mx = Math.max(...gltf.meshes[0].primitives.map((p) => gltf.accessors[p.attributes.POSITION].max[0]))
+      assert.ok(Math.abs(mx - tip[0]) < 0.25)
+      assert.ok(engine[2] > 3)
+    }
+  }
+  // Wing touches the bridge tower while the aircraft centre clears it.
+  let s = create(false, false, false),
+    a = (s.planes[0] = pilot(0, j, 'Asa'))
+  Object.assign(a, { age: 10, x: 391.5 - tip[0] + 0.2, y: 250, z: 1673 - tip[2], speed: 190 })
+  s.time = 1
+  step(s, [{ gas: 0.84 }])
+  assert.equal(a.dead, 5)
+}
+console.log('8 GLBs, pivôs e colisão lateral das quatro asas OK')

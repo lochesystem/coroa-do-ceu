@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { V, box, sphere, lit, mesh, world, crown, group } from './world.js'
 import {
   jets,
+  airframes,
   hp,
   max,
   roll,
@@ -158,14 +159,11 @@ const dash = panel(960, 248, 0.866, cabin, -0.635, -0.36),
 ui.m.visible = false
 ui.m.material.depthTest = false
 ui.m.renderOrder = 50
-const gunmetal = 0x253343
-mesh(stick, new T.CylinderGeometry(0.014, 0.018, 0.22), gunmetal, 0, 0.11, 0)
-mesh(stick, box, 0x102234, 0, 0.236, 0.005, 0.061, 0.126, 0.068).rotation.x = -0.1
-mesh(stick, box, 0xff511f, 0, 0.292, -0.023, 0.036, 0.027, 0.024)
-mesh(stick, box, lit(0x38ebff), 0, 0.277, 0.04, 0.045, 0.008, 0.003)
-mesh(throttle, box, gunmetal, 0, 0.05, 0, 0.025, 0.1, 0.04)
-mesh(throttle, box, 0x263245, 0, 0.113, 0, 0.145, 0.068, 0.07)
-mesh(throttle, box, lit(0xffcc47), 0, 0.148, 0, 0.11, 0.003, 0.009)
+const grips = [],
+  powers = []
+const studioLight = new T.PointLight(0xfff5ec, 440, 32)
+studioLight.position.set(1.2, 6, -4)
+rig.add(studioLight)
 const emblem = crown(scene),
   beam = mesh(
     scene,
@@ -243,9 +241,11 @@ function equip(i, j) {
   )
   a.mist.rotation.x = -Math.PI / 2
   for (let x of j ? [1, -1] : [1]) {
-    let engine = group(a.fire, [0, 0.8, 1.72, 1][j] * x, 0.06, 5)
+    let [u, v, w] = airframes[j].engine
+    let engine = group(a.fire, u * x, v, w + 0.05),
+      color = [0x60deff, 0xff743a, 0xffb438, 0x52ffdc][j]
     let glow = new T.Sprite(
-      new T.SpriteMaterial({ map: bloom, color: 0x5aafff, blending: T.AdditiveBlending, depthWrite: false }),
+      new T.SpriteMaterial({ map: bloom, color, blending: T.AdditiveBlending, depthWrite: false }),
     )
     glow.position.z = 0.62
     glow.scale.setScalar(3)
@@ -254,7 +254,13 @@ function equip(i, j) {
       mesh(
         engine,
         sphere,
-        lit(k === 0 ? 0x75edff : 0x417aff),
+        new T.MeshBasicMaterial({
+          color: k === 0 ? 0xfffbed : color,
+          transparent: true,
+          opacity: 0.85 - k * 0.21,
+          depthWrite: false,
+          blending: T.AdditiveBlending,
+        }),
         0,
         0,
         0.47 + k * 0.95,
@@ -388,22 +394,32 @@ const loader = new GLTFLoader()
 async function boot() {
   let all = await Promise.all(
     ['Jet', 'Cabin'].flatMap((n) =>
-      [0, 1, 2, 3].map(async (j) => (await loader.loadAsync('assets/' + n + j + '.glb')).scene),
+      [0, 1, 2, 3].map(async (j) => (await loader.loadAsync('assets/' + n + j + '.glb?v=030')).scene),
     ),
   )
   model = all.slice(0, 4)
   cab = all.slice(4)
-  for (let a of all)
-    a.traverse((m) => {
-      if (m.material?.name === 'Signal') {
-        m.material.emissive.set(0x42dcea)
-        m.material.emissiveIntensity = 0.9
+  for (let i = 0; i < 4; i++) {
+    for (let [name, list] of [
+      ['Grip', grips],
+      ['Power', powers],
+    ]) {
+      let part = cab[i].getObjectByName(name)
+      part.removeFromParent()
+      part.position.set(0, 0, 0)
+      list.push(part)
+    }
+    model[i].traverse((m) => {
+      if (m.material?.name === 'Visor') {
+        m.material.envMapIntensity = 1.65
+        m.material.roughness = 0.115
       }
     })
+  }
   // Exterior visto pelo assento. Remove o canopy fechado e mantém as superfícies laterais.
   for (let j = 0; j < 4; j++) {
     let visual = model[j].clone()
-    visual.position.set(0, -1.23, 1.22)
+    visual.position.set(0, -1.23, [1.52, 2.21, 1.9, 1.62][j])
     visual.traverse((m) => {
       if (!m.isMesh) return
       let geo = m.geometry.clone(),
@@ -437,6 +453,10 @@ function select(j) {
   wing.forEach((w, k) => (w.visible = k === pref.j))
   for (let a of cab) cabin.remove(a)
   cabin.add(cab[pref.j])
+  stick.clear()
+  throttle.clear()
+  stick.add(grips[pref.j])
+  throttle.add(powers[pref.j])
   preview = 0
   seat()
 }
@@ -720,7 +740,7 @@ function menu() {
     })
     if (!vr) {
       rect(r - 177, 35, 177, 35, '#071c2ddd')
-      txt('ALFA     /     0.2.0', r - 88, 53, 16, white, 'center')
+      txt('ALFA     /     0.3.0', r - 88, 53, 16, white, 'center')
     }
     return
   }
@@ -1339,53 +1359,81 @@ function fmt(n) {
 }
 function drawDash(p) {
   g = dash.x
-  rect(0, 0, 960, 248, '#061727')
   let j = p.j,
-    accent = ['#62e9ff', '#ff855a', '#ffce47', '#4ff8ce'][j]
-  rect(0, 0, 960, 5, accent)
+    accent = ['#72dbff', '#ff654a', '#ffd04b', '#38fdd2'][j],
+    screen = ['#081c32', '#210e1a', '#18160c', '#021e22'][j]
+  rect(0, 0, 960, 248, screen)
+  const rx = 480,
+    ry = 124
+  const gauges = ['KM/H', 'ALT M', 'CASCO', 'CALOR']
   for (let i = 0; i < 4; i++) {
-    let x = i < 2 ? 20 : 682,
-      y = i % 2 ? 141 : 18
-    let v = [p.speed * 3.6, Math.max(0, p.y - ground(p.x, p.z)), p.hp, 100 * p.heat][i],
-      f = v / [max[j] * 3.6, 1500, hp[j], 100][i]
-    txt(['KM/H', 'ALT   M', 'CASCO', 'CALOR'][i], x, y + 19, 27, accent)
-    txt(Math.round(v), x + 251, y + 22, 47, white, 'right', 900)
-    rect(x, y + 62, 249, 13, '#325065')
-    rect(
-      x,
-      y + 62,
-      249 * clamp(f, 0, 1),
-      13,
-      (i === 3 && f > 0.78) || (i === 2 && f < 0.3) ? red : i === 3 ? gold : cyan,
-    )
-  }
-  let rx = 465,
-    ry = 121
-  if (j === 0 || j === 2) {
-    for (let a of [315, 671]) {
-      ring(a, 119, 27, '#4c6f86', 6)
-      ring(a, 119, 26, accent, 6, 2.4, 2.5 + gas * 4.55)
-      let angle = 2.4 + gas * 4.55
-      line(a, 119, a + 20 * Math.cos(angle), 119 + 20 * Math.sin(angle), white, 4)
+    let x = i < 2 ? 17 : 672,
+      y = i % 2 ? 122 : 10,
+      v = [p.speed * 3.6, Math.max(0, p.y - ground(p.x, p.z)), p.hp, 100 * p.heat][i],
+      f = clamp(v / [max[j] * 3.6, 1500, hp[j], 100][i], 0, 1)
+    let tint = (i === 3 && f > 0.78) || (i === 2 && f < 0.3) ? red : accent
+    if (j === 2) {
+      let side = i < 2 ? 1 : -1,
+        dial = x + (i < 2 ? 41 : 222),
+        center = y + 52,
+        a = 2.4 + 4.62 * f
+      rect(x, y, 270, 104, '#070805')
+      ring(dial, center, 36, '#5e4b2f', 7, 2.4, 7.02)
+      ring(dial, center, 36, tint, 7, 2.4, a)
+      line(dial, center, dial + Math.cos(a) * 27, center + Math.sin(a) * 27, white, 4)
+      txt(gauges[i], dial + side * (i === 3 ? 77 : 103), center - 26, 21, tint, 'center')
+      txt(Math.round(v), dial + side * (i === 3 ? 76 : 103), center + 18, 48, white, 'center', 900, 'monospace')
+    } else {
+      let pad = i === 3 ? 39 : 8
+      if (j === 3) {
+        let skew = i < 2 ? 1 : -1
+        line(x + 139 - skew * 119, y + 77, x + 139 + skew * 119, y + 77, '#24545c', 5)
+        line(x + 139 - skew * 119, y + 77, x + 139 - skew * 119 + skew * 238 * f, y + 77, tint, 7)
+        ring(x + 139 - skew * 119 + skew * 238 * f, y + 77, 8, white, 4)
+      } else if (j === 1) {
+        for (let k = 0; k < 16; k++)
+          line(
+            x + pad + 4 + k * 14,
+            y + 86,
+            x + pad + 13 + k * 14,
+            y + 68,
+            k < Math.round(16 * f) ? tint : '#562733',
+            8,
+          )
+        rect(x + pad, y + 14, 4, 37, tint)
+      } else {
+        rect(x, y, 271, 99, '#000711aa')
+        rect(x + pad, y + 73, 218, 10, '#23405c')
+        rect(x + pad, y + 73, 218 * f, 10, tint)
+        for (let t = 0; t <= 10; t++) rect(x + pad + 21.8 * t, y + 70, 2, 16, white)
+      }
+      txt(gauges[i], x + pad + 9, y + 33, 24, tint)
+      txt(Math.round(v), x + 261, y + 33, 51, white, 'right', 900, 'monospace')
     }
-  } else if (j === 1) {
-    for (let i = 0; i < 15; i++) rect(287, 217 - i * 13, 37, 8, i < gas * 15 ? accent : '#365069')
-  } else {
-    for (let k of [-1, 1])
-      for (let i = 0; i < 13; i++)
-        line(
-          rx + k * (142 + Math.abs(i - 6) * 4),
-          36 + i * 14,
-          rx + k * (151 + Math.abs(i - 6) * 4),
-          36 + i * 14,
-          accent,
-          4,
-        )
   }
-  for (let r of [48, 96, 115]) ring(rx, ry, r, '#245468', 3)
-  line(rx - 115, ry, rx + 115, ry, '#245468')
-  line(rx, ry - 115, rx, ry + 115, '#245468')
-  txt('▲', rx, ry, 29, white, 'center')
+  for (let k of [-1, 1]) {
+    let x = rx + k * 151
+    if (j === 2 || j === 0) {
+      ring(x, 121, 28, '#627381', 4)
+      ring(x, 121, 25, accent, 5, 2.35, 2.36 + (k < 0 ? gas : p.heat) * 4.72)
+      let a = 2.35 + (k < 0 ? gas : p.heat) * 4.72
+      line(x, 121, x + 20 * Math.cos(a), 121 + 20 * Math.sin(a), white, 4)
+    } else
+      for (let t = 0; t < 13; t++)
+        rect(x - 10, 190 - t * 12, 20, 8, t < (k < 0 ? gas : p.heat) * 13 ? accent : '#48535d')
+    txt(k < 0 ? 'POT' : 'MG', x, 30, 20, accent, 'center')
+    txt(Math.round((k < 0 ? gas : p.heat) * 100), x, 215, 22, white, 'center')
+  }
+  for (let r of [48, 86, 113]) ring(rx, ry, r, accent + '76', 2)
+  for (let t = 0; t < 32; t++) {
+    let a = (t * tau) / 32,
+      dx = Math.sin(a),
+      dy = -Math.cos(a)
+    line(rx + dx * 105, ry + dy * 105, rx + dx * 112, ry + dy * 112, accent, 2)
+  }
+  line(rx - 111, ry, rx + 111, ry, accent + '65')
+  line(rx, ry - 111, rx, ry + 111, accent + '65')
+  txt('▲', rx, ry, 28, white, 'center')
   if (s)
     for (let a of [...s.planes, ...(s.king < 0 ? [s.crown] : [])]) {
       if (p.i === a.i || a.out || a.dead) continue
@@ -1397,7 +1445,7 @@ function drawDash(p) {
       let k = a.i === s.king || a.i === undefined
       ring(rx + v.x, ry + v.z, k ? 10 : 6, k ? gold : red, 6)
     }
-  rect(605, 225 - gas * 196, 16, gas * 196, gold)
+
   dash.tex.needsUpdate = true
 }
 function combat(p, inside) {
@@ -1745,7 +1793,8 @@ function renderActors(data, t, hide) {
       engine.scale.z = (p.boost ? 2.35 : 1) * (0.96 + 0.06 * Math.sin(tm * 43 + p.i))
     for (let k = 0; k < 2; k++) {
       let { arr, line } = ribbons[p.i * 2 + k],
-        v = new V((k ? 1 : -1) * [5.6, 5.15, 7.5, 6.95][p.j], 0.16, 2.3)
+        v = new V(...airframes[p.j].tip)
+          .multiply(new V(k ? 1 : -1, 1, 1))
           .applyQuaternion(a.root.quaternion)
           .add(p)
       if (Math.abs(arr[0] - v.x) + Math.abs(arr[2] - v.z) > 80 || !line.visible)
@@ -1824,13 +1873,15 @@ function frame() {
     cam.rotation.set(0, 0, 0)
   }
   let occluded = false
+  studioLight.intensity = showcase.visible ? 440 : 0
   if (showcase.visible) {
     rig.position.set(0, 790, 1400)
     rig.rotation.set(vr ? 0 : -0.165, 0, 0)
     showcase.position
       .copy(rig.position)
-      .add(new V(vr ? 3.45 : 4.38, vr ? 0 : -0.05, vr ? -16 : -13.45).applyQuaternion(rig.quaternion))
-    showcase.rotation.set(-0.32, 1.93 + preview + 0.13 * Math.sin(tm * 0.33), 0.34, 'YXZ')
+      .add(new V(vr ? 3.45 : 4.38, vr ? 0 : 0.39, vr ? -16 : -13.78).applyQuaternion(rig.quaternion))
+    showcase.scale.setScalar([1, 0.874, 0.875, 0.91][pref.j])
+    showcase.rotation.set(-0.47, 2.21 + preview + 0.11 * Math.sin(tm * 0.33), 0.39, 'YXZ')
   } else {
     let v = (rep && vr) || replay?.skip ? { ...here, ...spawn(me), q: null, pitch: 0, bank: 0 } : here
     rig.position.copy(v)
