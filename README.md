@@ -1,1 +1,48 @@
-# coroa-do-ceu
+# Coroa do Céu • Twin Tails
+### Alfa 0.1.1
+
+[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=011) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
+
+Dispute uma única coroa na Baía da Coroa. Decole, atravesse o marcador dourado e sobreviva por cinco minutos. O piloto que acertar o tiro fatal fica com a coroa. O tempo reinicia a cada transferência, exceto quando a sala escolhe **Tempo herdado**. Em caso de colisão fatal a coroa fica livre. Quem cai vê a cena por fora e volta à garagem em cinco segundos.
+
+## Primeiro voo
+
+1. Abra **Aeronaves**, escolha Andorinha, Falcão, Condor ou Arraia e experimente a cabine.
+2. Em **Treino livre**, comece com um míssil e um escudo. Aprenda a curva e a mira contra alvos móveis. Este modo não termina por tempo.
+3. Em **Jogar**, dispute a coroa contra sete pilotos automáticos. Em **Multiplayer**, crie uma sala, envie o código de quatro caracteres ou copie o convite. Combine os aviões antes de entrar. Espere os amigos chegarem e inicie a partida. A primeira conexão pode demorar se o serviço gratuito estiver adormecido.
+4. Caixas vermelhas dão míssil, azuis escudo, amarelas impulso, verdes reparo e violetas contramedidas. Voe perto do centro da caixa. Use o comando de troca se já estiver carregando um utilitário.
+5. O ponto pequeno à frente de um alvo em movimento indica onde antecipar os tiros. Evite manter o disparo até o limite de calor.
+
+| Ação | PC | Controle no padrão Gamepad | Quest Touch destro |
+|---|---|---|---|
+| Subir e rolar | Puxar mouse ou seta para baixo, deslocar para os lados | Analógico esquerdo | Puxar e inclinar o manche, ou analógico direito |
+| Potência e leme | W/S e A/D | Analógico direito | Manete e analógico esquerdo |
+| Metralhadora | Clique esquerdo ou F | RT | Gatilho direito |
+| Míssil | Botão direito | LT | Gatilho esquerdo |
+| Utilitário e troca | Espaço e E | RB e X | A e B |
+| Câmera | V e Alt para olhar | Y e LB para olhar | Olhar livre, X para centralizar |
+| Menu | P ou Esc | Start | Y |
+
+Segure o comando do míssil até completar a trava e solte. Em tela tátil, jogue na horizontal. Arraste na esquerda para pilotar e use a barra POT para acelerar. Arraste fora dos botões no lado direito para olhar ao redor.
+
+## VR sentado
+
+Use navegador WebXR com WebGL 2. Ao entrar, olhe para a frente e pressione X. Abra **Aeronaves → Experimentar cabine**. Ajuste assento e alcance em centímetros. Aproxime os controles das empunhaduras e use grip. Clique no analógico para segurar sem manter o grip pressionado e clique novamente para soltar. As mãos usam o espaço da cabine. O comando não depende do sentido do olhar. As preferências ficam no dispositivo. Quem preferir pode jogar pelos analógicos.
+
+O replay aparece em uma tela estável no hangar em VR. Em Opções é possível pular automaticamente o replay, mudar a mão dominante, reduzir a sensibilidade e manter a rolagem assistida. A pausa online mantém a partida em andamento.
+
+## Desenvolvimento
+
+Use Node 22 ou posterior. Execute npm ci e npm run build. Inicie o servidor com npm start e, em outro terminal, execute python -m http.server 8340. Abra http://localhost:8340. O cliente em localhost usa a porta 8080 para o WebSocket. O Pages usa o serviço independente no Render. Não exponha um servidor de desenvolvimento na internet.
+
+- sim.js contém o passo fixo de 60 Hz, regras, terreno, colisões e bots. server.mjs mantém salas temporárias em memória e distribui estados a 20 Hz. Depois de uma desconexão, o cliente tenta recuperar o assento por até cinco segundos. Reiniciar o processo encerra as salas.
+- client.js contém interface, controles, WebXR, previsão local e histórico de replay. world.js gera a arena. audio.js mistura uma composição original de 60 segundos por trechos e efeitos sintetizados.
+- assets contém os modelos Blender e GLB. Jet e Cabin de 0 a 3 correspondem à ordem do hangar. Para reconstruir no Blender 4.3, a partir da raiz use blender -b -P tools/fleet.py. As peças de interação, os mostradores e as mãos são montados no navegador.
+- A referência de interação foi F-Zone VR, revisão 1af80333178e4dcf9cf51d32d239bcd825a42a6d. Este jogo tem código e arte próprios.
+- node tests.mjs verifica as 32 combinações de jato e garagem, abate, transferência, retorno e relógio de cinco minutos. Com o servidor local ativo, use node testserver.mjs e node reconnect.mjs. Para testar as salas públicas use node testserver.mjs wss://coroa-do-ceu.onrender.com.
+
+## Limites desta alfa
+
+A arena usa terreno procedural, cores por inclinação e altura, atmosfera e ondas por shaders, espuma aproximada, instanciamento, grade hexagonal e partículas. A água, as nuvens e a destruição são estilizadas. Faltam a simulação volumétrica completa, fratura real das peças, animação detalhada das superfícies de voo, interiores urbanos e parte dos efeitos de clima e do áudio espacial previstos no conceito. As cabines compartilham a arquitetura do painel.
+
+O multiplayer é por convite, sem fila pública ou conta. A simulação é arcade, com aproximações de colisão. O serviço foi testado com dois clientes, não com oito jogadores humanos. Faltam medições sustentadas no Quest, calibração física do manche em diferentes alturas, teste com GameSir real e avaliação de equilíbrio das partidas longas. Não há certificação de 72 Hz.
