@@ -1,10 +1,12 @@
+import { cumulus } from './atmosphere.js'
 import { ocean } from './ocean.js'
 import { gunzipSync } from 'three/examples/jsm/libs/fflate.module.js'
 export async function loadBay(loader) {
   const kit = {}
+  const clouds = new T.TextureLoader().loadAsync('assets/bay/Cumulus.webp?v=060')
   await Promise.all(
     ['Baia', 'Ponte', 'Mata', 'Base', 'Cidade', 'Relevo'].map(async (name) => {
-      const response = await fetch('assets/bay/' + name + '.bin?v=040')
+      const response = await fetch('assets/bay/' + name + '.bin?v=060')
       if (!response.ok) throw Error('Baía / ' + name + ' ' + response.status)
       const buf = new Uint8Array(await response.arrayBuffer())
       const bytes = buf[0] === 31 ? gunzipSync(buf) : buf
@@ -22,6 +24,7 @@ export async function loadBay(loader) {
       })
     }),
   )
+  kit.clouds = await clouds
   return kit
 }
 function woodland(scene, kit, shades) {
@@ -36,29 +39,45 @@ function woodland(scene, kit, shades) {
     const tint = new T.Color().setScalar((shades[id] || 1) * (0.78 + (0.42 * ((i * 37) % 71)) / 71))
     return { x, y, z, m, tint, species }
   })
-  const batches = prototypes.map((key, i) => {
-    const mesh = new T.InstancedMesh(
-      kit[key].geometry,
-      kit[key].material,
-      trees.filter((t) => (i < 4 ? t.species === i : i === 5 ? t.species === 1 : t.species !== 1)).length,
-    )
-    mesh.frustumCulled = false
-    scene.add(mesh)
-    return mesh
-  })
+  // Keep full detail close by. Partition far instances into bounded sectors
+  // so the real view frustum (including XR head rotation) can skip entire hillsides.
+  const batches = new Map()
+  function reserve(i, tree) {
+    const sector = i < 4 ? 'near' : Math.floor(tree.x / 1200) + ',' + Math.floor(tree.z / 1200)
+    const key = i + '/' + sector
+    let b = batches.get(key)
+    if (!b) {
+      b = { i, limit: 0, bounds: new T.Box3() }
+      batches.set(key, b)
+    }
+    b.limit++
+    b.bounds.expandByPoint(new V(tree.x, tree.y, tree.z))
+    return b
+  }
+  for (const t of trees) {
+    t.near = reserve(t.species, t)
+    t.far = reserve(t.species === 1 ? 5 : 4, t)
+  }
+  for (const b of batches.values()) {
+    const source = kit[prototypes[b.i]]
+    b.mesh = new T.InstancedMesh(source.geometry, source.material, b.limit)
+    b.mesh.boundingSphere = b.bounds.expandByScalar(40).getBoundingSphere(new T.Sphere())
+    b.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    scene.add(b.mesh)
+  }
   const last = new V(1e6, 0, 0)
   return (eye) => {
     if (eye.distanceToSquared(last) < 42 ** 2) return
     last.copy(eye)
-    for (const b of batches) b.count = 0
+    for (const b of batches.values()) b.mesh.count = 0
     for (const t of trees) {
       const d = (eye.x - t.x) ** 2 + (eye.z - t.z) ** 2 + (eye.y - t.y) ** 2
       if (d > 4750 ** 2) continue
-      const b = batches[d < 550 ** 2 ? t.species : t.species === 1 ? 5 : 4]
+      const b = (d < 550 ** 2 ? t.near : t.far).mesh
       b.setMatrixAt(b.count, t.m)
       b.setColorAt(b.count++, t.tint)
     }
-    for (const b of batches) {
+    for (const { mesh: b } of batches.values()) {
       b.visible = b.count > 0
       if (b.visible) {
         b.instanceMatrix.needsUpdate = true
@@ -132,13 +151,13 @@ export function world(scene, assets) {
  vec3 c=mix(horizon,vec3(.075,.39,.77),1.-exp(-3.7*h));
  vec2 p=d.xz/(h+.09)*1.8;
  float f=n(p)*.5+n(2.37*p)*.26+n(p*5.7)*.15+n(13.*p)*.09;
- float cloud=smoothstep(.45,.65,f)*smoothstep(.025,.21,h);
+ float cloud=smoothstep(.50,.76,f)*smoothstep(.025,.34,h)*.42;
  c=mix(c,mix(vec3(.59,.67,.84)+gold*.17,vec3(1.,.98,.9),smoothstep(.46,.65,f)),cloud);
  float phi=atan(d.x,d.z);
  for(int i=0;i<3;i++){
  float t=float(i);
- float a=phi*18.+t*94.;
- float ridge=.088-t*.026+.084*n(vec2(a,2.))+.048*n(vec2(a*3.,1.))+.022*n(vec2(a*11.,1.))+.012*n(vec2(a*39.,1.));
+ float a=phi*4.+t*94.;
+ float ridge=.035-t*.024+.054*n(vec2(a,2.))+.029*n(vec2(a*3.,1.))+.019*n(vec2(a*8.,1.))+.005*n(vec2(a*24.,1.));
  vec3 rock=mix(vec3(.29,.43,.63),horizon,clamp(.66-.15*t+(.085-h)*3.,.05,.92));
  c=mix(c,rock,1.-smoothstep(ridge-.003,ridge,d.y));
  }
@@ -148,8 +167,10 @@ export function world(scene, assets) {
  gl_FragColor=vec4(c,1.);}`,
       }),
     )
-  sky.renderOrder = -2
-  const updateOcean = ocean(scene)
+  // Let opaque geometry reject covered sky pixels before shading them.
+  sky.renderOrder = 2
+  const updateOcean = ocean(scene),
+    updateClouds = cumulus(scene, assets.clouds)
   const geo = new T.BufferGeometry()
   const raw = assets.relief,
     header = new Uint32Array(raw, 0, 2),
@@ -231,17 +252,25 @@ export function world(scene, assets) {
         '#include <color_fragment>',
         `
  #include <color_fragment>
- vec2 uv=(loc.xz+vec2(.38,.21)*loc.y)/256.;
- vec3 a=texture2D(grain,uv*.023).rgb*.48+texture2D(grain,uv*.1).rgb*.29+texture2D(grain,uv*.4).rgb*.15+texture2D(grain,uv*1.7).rgb*.08;
- float strata=texture2D(grain,vec2((loc.x+loc.z)*.00022,loc.y*.00052+a.x*.004)).r;
- float vein=texture2D(grain,(loc.xz+vec2(a.y*8.,loc.y*.21))/2580.).g;
- float lines=sin(loc.y*.37+loc.x*.032+3.*a.x+vein);
- float split=smoothstep(.1,.29,vein);
- float slope=smoothstep(.52,.9,slopeY+a.x*.35-.19);
- vec3 cliff=mix(vec3(.064,.062,.081),vec3(.65,.46,.29),smoothstep(.21,.82,a.y*.61+strata*.24+vein*.18+.06*lines));
- vec3 grass=mix(vec3(.014,.065,.039),vec3(.36,.53,.08),smoothstep(.2,.83,a.x));
- vec3 rock=mix(cliff*(.63+.37*split),grass,max(slope,smoothstep(.37,.77,slopeY)*smoothstep(.52,.71,a.r)*.89));
- diffuseColor.rgb*=mix(vec3(.87,.68,.36),rock,smoothstep(2.,18.,loc.y+a.z*6.))*(.52+a.z);
+ // Oblique strata and cross-cutting gullies. No single projection parallel to a cliff.
+ vec2 uv=mat2(.83,.56,-.56,.83)*loc.xz+loc.y*vec2(.079,.105);
+ vec3 macro=texture2D(grain,uv/52900.).rgb;
+ vec2 q=uv+(macro.gb-.5)*62.;
+ vec3 hills=texture2D(grain,q/13900.).rgb;
+ vec3 pebble=texture2D(grain,q/971.).rgb;
+ vec3 moss=texture2D(grain,q/3960.).rgb*.48+macro*.22+hills*.3;
+ vec2 face=vec2(loc.x+loc.z*.72,loc.z-loc.x*.65)+35.*macro.gb+.038*loc.y;
+ float seam=texture2D(grain,face/7240.).g*.54+texture2D(grain,face/2510.).r*.29+texture2D(grain,face/830.).b*.17;
+ float band=texture2D(grain,vec2((face.x-face.y)/18500.,(loc.y+14.*hills.x+loc.z*.075)/3120.)).r;
+ float grit=pebble.r*.11+texture2D(grain,q/323.).r*.08-.095;
+ float tint=smoothstep(.18,.88,seam*.63+band*.22+macro.r*.15+grit);
+ vec3 stone=mix(vec3(.062,.079,.118),vec3(.53,.45,.35),tint);
+ stone*=.66+.48*smoothstep(.25,.52,seam)+.16*band;
+ float green=smoothstep(.34,.81,slopeY+(moss.r-.5)*.89+grit*.89);
+ green=max(green,smoothstep(.60,.79,moss.g+grit)*.82);
+ vec3 grass=mix(vec3(.012,.061,.045),vec3(.31,.47,.07),smoothstep(.21,.82,moss.b+grit));
+ vec3 rock=mix(stone,grass,green);
+ diffuseColor.rgb*=mix(vec3(.89,.63,.35),rock,smoothstep(1.,16.,loc.y+moss.g*9.))*(.82+pebble.b*.36);
  diffuseColor.rgb*=texture2D(bayShade,loc.xz/7200.+.5).rgb;
  `,
       )
@@ -321,6 +350,7 @@ export function world(scene, assets) {
   )
   return (t, eye) => {
     updateOcean(t, eye, boats)
+    updateClouds(t, eye)
     dome.material.uniforms.time.value = t
     updateForest(eye)
     sky.position.copy(eye)

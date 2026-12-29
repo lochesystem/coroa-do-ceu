@@ -1,3 +1,4 @@
+import { nozzle, boostBlur } from './propulsion.js'
 import * as T from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { V, box, sphere, lit, mesh, loadBay, world, crown, group } from './world.js'
@@ -48,7 +49,8 @@ let pref = {
   volume: 0.6,
   effects: 0.8,
   soft: true,
-  free: false,
+  free: true,
+  motion: true,
   left: false,
   sens: 1,
   inv: false,
@@ -59,6 +61,14 @@ let pref = {
   seat: [{}, {}, {}, {}],
   ...JSON.parse(localStorage.getItem(storage) || '{}'),
 }
+// Migrate the old assisted default once, keeping seats and all other preferences.
+if (!pref.directFlight) {
+  pref.directFlight = true
+  pref.free = true
+  save()
+}
+const speedBlur = boostBlur(R)
+let surge = 0
 function save() {
   localStorage.setItem(storage, JSON.stringify(pref))
 }
@@ -239,32 +249,7 @@ function equip(i, j) {
   a.mist.rotation.x = -Math.PI / 2
   for (let x of j ? [1, -1] : [1]) {
     let [u, v, w] = airframes[j].engine
-    let engine = group(a.fire, u * x, v, w + 0.05),
-      color = [0x60deff, 0xff743a, 0xffb438, 0x52ffdc][j]
-    let glow = new T.Sprite(
-      new T.SpriteMaterial({ map: bloom, color, blending: T.AdditiveBlending, depthWrite: false }),
-    )
-    glow.position.z = 0.62
-    glow.scale.setScalar(3)
-    engine.add(glow)
-    for (let k = 0; k < 3; k++)
-      mesh(
-        engine,
-        sphere,
-        new T.MeshBasicMaterial({
-          color: k === 0 ? 0xfffbed : color,
-          transparent: true,
-          opacity: 0.85 - k * 0.21,
-          depthWrite: false,
-          blending: T.AdditiveBlending,
-        }),
-        0,
-        0,
-        0.47 + k * 0.95,
-        0.38 - k * 0.093,
-        0.38 - k * 0.093,
-        0.72 - k * 0.08,
-      )
+    nozzle(group(a.fire, u * x, v, w + 0.05), bloom, j)
   }
 }
 const burstMesh = new T.InstancedMesh(new T.IcosahedronGeometry(1), lit(0xffffff), 400),
@@ -743,7 +728,7 @@ function menu() {
     })
     if (!vr) {
       rect(r - 177, 35, 177, 35, '#071c2ddd')
-      txt('ALFA     /     0.5.0', r - 88, 53, 16, white, 'center')
+      txt('ALFA     /     0.6.0', r - 88, 53, 16, white, 'center')
     }
     return
   }
@@ -846,7 +831,7 @@ function menu() {
       ['Retenção por clique', 'tap'],
       ['Decolagem assistida', 'gasAuto'],
       ['Câmera externa', 'third'],
-      ['Voo confortável', 'soft'],
+      ['Suavizar curvas assistidas', 'soft'],
       ['Rolagem livre', 'free'],
       ['Resolução', 'scale'],
       ['Pular replay', 'noReplay'],
@@ -884,17 +869,31 @@ function menu() {
         true,
       )
     })
-    btn('Controles', l + 335, 619, 310, 57, () => nav('controls'), false, true)
+    if (!vr)
+      btn(
+        'Desfoque no turbo    ' + (pref.motion ? 'Sim' : 'Não'),
+        l,
+        591,
+        516,
+        55,
+        () => {
+          pref.motion = !pref.motion
+          save()
+        },
+        false,
+        true,
+      )
+    btn('Controles', l + (vr ? 268 : 536), 591, 516, 55, () => nav('controls'), false, true)
   }
   if (on('controls')) {
     let list = vr
       ? [
           'Grip perto do manche e da manete para pegar.',
           'Com retenção, clique no analógico para soltar ou pegar.',
-          'Puxe para o loop. Leve ao limite lateral para girar 360°.',
+          'Puxe para o loop. Solte o manche para manter a inclinação.',
           'Gatilho do manche dispara. O outro trava e lança ao soltar.',
-          'A usa o item. B troca. Y abre o menu. X recentraliza.',
-          'Alternativa • analógico direito pilota e esquerdo acelera.',
+          'A usa o item. B troca. Y abre o menu. Toque X para centralizar.',
+          'Segure X para turbo. Os analógicos também pilotam.',
         ]
       : [
           'Mouse ou setas   /   inclinar e rolar      •      W S   /   potência      •      A D   /   leme',
@@ -903,7 +902,7 @@ function menu() {
           'GameSir    •    esquerdo pilota, direito ajusta potência e leme, LB olha ao redor.',
           'RT atira, LT mira, RB usa o item, X troca, Y muda a câmera, Start abre o menu.',
           'Toque    •    arraste à esquerda para pilotar. Arraste a barra para ajustar potência.',
-          'Loop • mantenha o nariz para cima. Giro 360° • segure no limite lateral.',
+          'Turbo • segure Shift, A no GameSir ou TURBO na tela. Solte para recarregar.',
         ]
     list.forEach((v, i) => txt(v, l, 214 + i * 54, 23, i % 3 === 0 ? cyan : white))
   }
@@ -1026,6 +1025,7 @@ function vrInput(c, dt) {
     if (!b || !h.pose.visible) {
       if (h.hold) c.cancel = true
       h.hold = false
+      h.xPress = null
       h.glove.visible = h.arm.visible = h.laser.visible = false
       continue
     }
@@ -1037,7 +1037,14 @@ function vrInput(c, dt) {
     let x = dead(b.axes[2]),
       y = dead(b.axes[3])
     if (left && hit(5)) pause()
-    if (left && hit(4)) recenter()
+    if (left) {
+      if (hit(4)) h.xPress = tm
+      if (btns[4] && h.xPress != null && tm - h.xPress >= 0.24 && fly() && !replay) c.turbo = true
+      if (!btns[4] && h.xPress != null) {
+        if (tm - h.xPress < 0.24 || !fly()) recenter()
+        h.xPress = null
+      }
+    }
     h.laser.visible = ui.m.visible && (!fly() || !!replay)
     if (h.laser.visible) {
       h.aim.updateWorldMatrix(true, false)
@@ -1168,6 +1175,7 @@ function input(dt) {
           c.yaw = a[2]
           gas -= a[3] * dt * 0.68
         }
+        c.turbo = bt[0]
         c.fire = bt[7]
         c.aim = bt[6]
         c.use = bt[5]
@@ -1187,6 +1195,7 @@ function input(dt) {
           viewPitch = clamp((t.y - t.b) / 170)
         } else c[t.k] = true
       }
+      c.turbo = !!(c.turbo || keys.ShiftLeft || keys.ShiftRight)
       c.fire = !!(c.fire || pointer || keys.KeyF)
       c.aim = !!(c.aim || lock)
       c.use = !!(c.use || keys.Space)
@@ -1195,8 +1204,8 @@ function input(dt) {
       c.yaw = clamp(c.yaw + (keys.KeyD || 0) - (keys.KeyA || 0))
       c.pitch = clamp(c.pitch + mouse.y + (keys.ArrowDown || 0) - (keys.ArrowUp || 0))
       c.roll = clamp(c.roll + mouse.x + (keys.ArrowRight || 0) - (keys.ArrowLeft || 0))
-      mouse.x *= Math.exp(-dt * 2.8)
-      mouse.y *= Math.exp(-dt * 2.8)
+      mouse.x *= Math.exp(-dt * (pref.free ? 10 : 2.8))
+      mouse.y *= Math.exp(-dt * (pref.free ? 10 : 2.8))
     }
   }
   c.gas = gas
@@ -1266,15 +1275,17 @@ canvas.onpointerdown = (e) => {
         ? 'gas'
         : x < X
           ? 'joy'
-          : x > W - 180 && y > 487
-            ? 'fire'
-            : x > W - 318 && y > 488
-              ? 'aim'
-              : x > W - 165 && y > 350
-                ? 'use'
-                : x > W - 319 && y > 350
-                  ? 'swap'
-                  : 'look'
+          : Math.hypot(x - (W - 96), y - 290) < 62
+            ? 'turbo'
+            : x > W - 180 && y > 487
+              ? 'fire'
+              : x > W - 318 && y > 488
+                ? 'aim'
+                : x > W - 165 && y > 350
+                  ? 'use'
+                  : x > W - 319 && y > 350
+                    ? 'swap'
+                    : 'look'
     touch[e.pointerId] = { k, x, y, a: x, b: y }
   } else {
     if (!document.pointerLockElement) canvas.requestPointerLock?.()?.catch(() => {})
@@ -1597,6 +1608,14 @@ function combat(p, inside) {
       rect(35, 105, p.heat * 214, 6, gold)
     }
   }
+  const fuel = clamp(p.nitro ?? 1, 0, 1),
+    tint = p.turbo ? gold : cyan
+  const bx = inside ? X - 120 : 30,
+    by = inside ? 486 : pref.third ? 150 : 54
+  rect(bx - 10, by - 18, 234, 36, '#051b30dd')
+  txt(p.turbo ? 'TURBO' : p.exhausted ? 'SOLTE' : 'NITRO', bx, by, 17, tint)
+  rect(bx + 72, by - 4, 143, 8, '#375267')
+  rect(bx + 72, by - 4, 143 * fuel, 8, tint)
   if (s.time < 1) {
     txt(s.time < 0 ? Math.ceil(-s.time) : 'VÁ', X, Y - 90, 62, gold, 'center')
   }
@@ -1634,13 +1653,14 @@ function overlay() {
     rect(42, 562 - 250 * gas, 24, gas * 250, cyan)
     txt('POT', 54, 288, 17, white, 'center')
     for (let [n, x, y, r] of [
+      ['TURBO', W - 96, 290, 50],
       ['FOGO', W - 95, 568, 72],
       ['MÍSSIL', W - 240, 562, 57],
       ['ITEM', W - 94, 415, 52],
       ['TROCAR', W - 236, 415, 47],
     ]) {
       let down = Object.values(touch).some(
-        (t) => t.k === { FOGO: 'fire', ITEM: 'use', MÍSSIL: 'aim', TROCAR: 'swap' }[n],
+        (t) => t.k === { TURBO: 'turbo', FOGO: 'fire', ITEM: 'use', MÍSSIL: 'aim', TROCAR: 'swap' }[n],
       )
       g.fillStyle = down ? '#ffce4dc0' : '#051a2eb5'
       g.beginPath()
@@ -1791,9 +1811,9 @@ function renderActors(data, t, hide) {
     a.root.quaternion.copy(rot(p))
     a.root.visible = !(p.dead || p.out || (hide && p.i === me))
     a.shield.visible = p.shield > 0 || p.protect
-    a.mist.visible = !!p.boost && p.speed > 281 && p.speed < 360
-    for (let engine of a.fire.children)
-      engine.scale.z = (p.boost ? 2.35 : 1) * (0.96 + 0.06 * Math.sin(tm * 43 + p.i))
+    let burning = !!(p.boost || p.turbo)
+    a.mist.visible = burning && p.speed > 281 && p.speed < 360
+    for (let engine of a.fire.children) engine.userData.thrust(tm + p.i, p.speed, burning)
     for (let k = 0; k < 2; k++) {
       let { arr, line } = ribbons[p.i * 2 + k],
         v = new V(...airframes[p.j].tip)
@@ -1805,7 +1825,7 @@ function renderActors(data, t, hide) {
       arr.copyWithin(3, 0, 87)
       v.toArray(arr)
       line.geometry.attributes.position.needsUpdate = true
-      line.visible = a.root.visible && p.speed > 115 && (Math.abs(p.bank) > 0.24 || p.boost > 0)
+      line.visible = a.root.visible && p.speed > 115 && (Math.abs(p.bank) > 0.24 || burning)
     }
   }
   for (let i = 0; i < Math.max(data.shots.length, pool.length); i++) {
@@ -2031,6 +2051,11 @@ function frame() {
     if (ui.m.visible) ui.tex.needsUpdate = true
   }
   R.render(scene, cam)
+  if (vr || !pref.motion || !playing || replay || p.dead) surge = 0
+  else {
+    surge += ((p.turbo || p.boost ? 1 : 0) - surge) * (1 - Math.exp(-dt * 9))
+    speedBlur(surge, inside)
+  }
 }
 boot().catch((e) => {
   $('msg').textContent = e.message

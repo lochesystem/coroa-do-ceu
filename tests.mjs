@@ -36,13 +36,13 @@ s.time = 1
 let p = (s.planes[0] = pilot(0, 0, 'A'))
 Object.assign(p, { y: 950, x: 0, z: 0, speed: 180, age: 8 })
 for (let k = 0; k < 18000; k++) {
-  step(s, [{ gas: 0.84, roll: 0.43 }])
+  step(s, [{ gas: 0.84, roll: 0.43, free: false }])
   assert.ok(vec(p).length() < 4000)
   if (k < 17999) assert.equal(s.win, -1)
 }
 assert.equal(s.win, 0)
 console.log('300 s / 18.000 passos OK')
-import { move, rot, dir, ground, solid, roll } from './sim.js'
+import { probes, move, rot, dir, ground, solid, roll } from './sim.js'
 for (let j = 0; j < 4; j++) {
   for (let axis of ['roll', 'pitch'])
     for (let sign of [1, -1]) {
@@ -60,19 +60,25 @@ for (let j = 0; j < 4; j++) {
     }
 }
 console.log('16 giros e loops contínuos OK')
-for (let j = 0; j < 4; j++) {
-  const s = create(false, false, false),
-    a = (s.planes[0] = pilot(0, j, 'Teste'))
-  Object.assign(a, { x: -1400, y: 350, z: 1450, speed: 190, age: 10 })
-  s.time = 1
-  for (let i = 0; i < 350 && !a.dead; i++) step(s, [{ gas: 1 }])
-  assert.equal(a.dead, 5)
-  assert.equal(s.events.at(-1).extra, 'Impacto')
-  assert.ok(ground(a.x, a.z - 8) > a.y || ground(a.x, a.z) > a.y - 0.8)
-  for (let i = 0; i < 301; i++) step(s, [{}])
-  assert.equal(a.dead, 0)
-  assert.equal(a.q, null)
-}
+for (const x of [-1400, -1360])
+  for (let j = 0; j < 4; j++) {
+    const s = create(false, false, false),
+      a = (s.planes[0] = pilot(0, j, 'Teste'))
+    Object.assign(a, { x, y: 350, z: 1450, speed: 190, age: 10 })
+    s.time = 1
+    for (let i = 0; i < 350 && !a.dead; i++) step(s, [{ gas: 1 }])
+    assert.equal(a.dead, 5)
+    assert.equal(s.events.at(-1).extra, 'Impacto')
+    assert.ok(probes[j].some(([u, v, w]) => solid({ x: a.x + u, y: a.y + v, z: a.z + w })))
+    if (x === -1360)
+      assert.ok(
+        probes[j].some(([x, y, z]) => ground(a.x + x, a.z + z) >= a.y + y),
+        'Contato real com a encosta',
+      )
+    for (let i = 0; i < 301; i++) step(s, [{}])
+    assert.equal(a.dead, 0)
+    assert.equal(a.q, null)
+  }
 assert.ok(!solid({ x: 404, y: 240, z: 1650 }), 'vão entre as pernas da torre')
 assert.ok(solid({ x: 404, y: 240, z: 1671 }))
 assert.ok(solid({ x: 200, y: 194, z: 1667 }))
@@ -165,3 +171,26 @@ for (let i = 0; i < 480; i++) {
   }
 }
 console.log('Mar OK • 6 barcos, 480 instantes, grade móvel')
+for (let j = 0; j < 4; j++) {
+  for (const angle of [-180, -90, -30, 30, 90, 180]) {
+    let a = Object.assign(pilot(0, j, 'Teste'), { age: 7, x: 0, y: 1100, z: 0, speed: 190 })
+    const dt = Math.abs(angle) / roll[j] / 60
+    for (let i = 0; i < 120; i++) move(a, { roll: Math.sign(angle) * 0.5, gas: 0.89 }, dt)
+    let q = rot(a)
+    assert.ok(Math.abs(new Vector3(0, 1, 0).applyQuaternion(q).y - Math.cos((angle * Math.PI) / 180)) < 1e-5)
+    for (let i = 0; i < 300; i++) move(a, { gas: 0.89 }, 1 / 60)
+    assert.ok(q.angleTo(rot(a)) < 1e-5)
+  }
+  let a = Object.assign(pilot(0, j, 'Teste'), { age: 7, x: 0, y: 1100, z: 0, speed: 190 })
+  for (let i = 0; i < 180; i++) move(a, { turbo: true, gas: 1 }, 1 / 60)
+  assert.equal(a.nitro, 0)
+  assert.ok(a.speed > 279)
+  move(a, { turbo: true }, 1 / 60)
+  assert.ok(!a.turbo)
+  for (let i = 0; i < 545; i++) move(a, { gas: 1 }, 1 / 60)
+  assert.equal(a.nitro, 1)
+  a.boost = 2
+  move(a, { turbo: true, gas: 1 }, 1 / 60)
+  assert.equal(a.nitro, 1)
+}
+console.log('24 atitudes mantidas, 4 turbos e recargas OK')

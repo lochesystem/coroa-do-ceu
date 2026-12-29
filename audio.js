@@ -1,3 +1,4 @@
+let boosting = false
 let ac,
   music,
   bus,
@@ -73,9 +74,15 @@ export function audio(p, s, c, volume, effects) {
   if (!ac) return
   let t = ac.currentTime
   bus.gain.setTargetAtTime(effects * 0.6, t, 0.08)
+  const burn = !!(p && !p.dead && (p.turbo || p.boost))
+  if (burn && !boosting) {
+    fx(300, 3900, 0.92, 0.74, 'noise')
+    fx(72, 315, 0.61, 0.24, 'triangle')
+  }
+  boosting = burn
   mg.gain.setTargetAtTime(p && !p.dead ? 0.08 + p.speed / 975 : 0, t, 0.1)
   if (p) {
-    motor.frequency.setTargetAtTime(47 + p.j * 13 + p.speed * 0.73, t, 0.09)
+    motor.frequency.setTargetAtTime(47 + p.j * 13 + p.speed * 0.73 + (burn ? 90 : 0), t, 0.09)
     if (c.fire && !p.hot && !p.dead && t > shot && s.time > 0) {
       shot = t + 0.065
       fx(1800, 170, 0.14, 0.68, 'noise')

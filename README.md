@@ -1,9 +1,17 @@
 # Coroa do Céu • Twin Tails
-### Alfa 0.5.0
+### Alfa 0.6.0
 
-[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.5.0) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
+[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.6.0) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
 
 Dispute uma única coroa na Baía da Coroa. Decole, atravesse o marcador dourado e sobreviva por cinco minutos. O piloto que acertar o tiro fatal fica com a coroa. O tempo reinicia a cada transferência, exceto quando a sala escolhe **Tempo herdado**. Em caso de colisão fatal a coroa fica livre. Quem cai vê a cena por fora e volta à garagem em cinco segundos.
+
+## Voo livre e turbo • 0.6.0
+
+**Rolagem livre** vem ativa inclusive na primeira abertura depois da atualização. A preferência pode ser alterada em Opções. Centralizar o manche interrompe o giro e conserva a inclinação. A decolagem assistida só eleva o nariz até o primeiro comando de direção. A correção junto ao domo e o estol continuam ativos.
+
+Para usar o turbo, alcance 245 km/h e mantenha o comando pressionado. A barra dura três segundos. A recarga começa após um segundo e leva oito segundos do vazio até a carga completa. Quando esgotar, solte antes de acionar de novo. O Impulso da caixa tem prioridade e poupa o reservatório. O desfoque radial pode ser desligado em Opções e fica sempre desativado no WebXR.
+
+As turbinas em propulsion.js usam pulsos luminosos ao longo dos jatos. A malha do relevo e o teto do arco usam os mesmos dados do servidor. Para recriar o atlas de seis nuvens iluminadas, execute `python tools/clouds.py` com NumPy, SciPy e Pillow. O cliente distribui 56 nuvens em três camadas com movimento e paralaxe. A iluminação foi pré-calculada para economizar processamento durante o voo.
 
 ## Mar da baía • 0.5.0
 
@@ -28,7 +36,7 @@ node tests.mjs
 npm run build
 ```
 
-A rotina usa o Blender 4.3.2 e sobrescreve Baia-da-Coroa.blend e as exportações em assets/bay. Guarde edições manuais com outro nome. O arquivo reúne a maquete em escala real, 53 torres, oito bases, seis barcos, quatro tipos de árvores e as malhas simplificadas. Para inspecionar as cores no Blender, use cor por vértice ou visualização de materiais.
+A rotina usa o Blender 4.3.2 e sobrescreve Baia-da-Coroa.blend e as exportações em assets/bay. Guarde edições manuais com outro nome. O arquivo reúne a maquete em escala real, 51 torres, oito bases, seis barcos, quatro tipos de árvores e as malhas simplificadas. Para inspecionar as cores no Blender, use cor por vértice ou visualização de materiais.
 
 O jogo carrega cinco pacotes GLB comprimidos com gzip e uma malha compacta de terreno. Relevo.bin guarda as dimensões da malha em dois uint32, as coordenadas na grade em dois uint16, a altitude em float32 e os índices dos triângulos em uint16, em little-endian. O teste verifica a altura dos vértices e o centro de cada triângulo contra sim.js. Mantenha a grade e a diagonal de cada célula ao editar.
 
@@ -59,17 +67,18 @@ Os arquivos editáveis ficam em **assets/Jet0.blend** a **Jet3.blend** e **asset
 |---|---|---|---|
 | Subir e rolar | Puxar mouse ou seta para baixo, deslocar para os lados | Analógico esquerdo | Puxar e inclinar o manche, ou analógico direito |
 | Potência e leme | W/S e A/D | Analógico direito | Manete e analógico esquerdo |
+| Turbo | Segurar Shift | Segurar A | Segurar X |
 | Metralhadora | Clique esquerdo ou F | RT | Gatilho direito |
 | Míssil | Botão direito | LT | Gatilho esquerdo |
 | Utilitário e troca | Espaço e E | RB e X | A e B |
 | Câmera | V e Alt para olhar | Y e LB para olhar | Olhar livre, X para centralizar |
 | Menu | P ou Esc | Start | Y |
 
-Segure o comando do míssil até completar a trava e solte. Em tela tátil, jogue na horizontal. Arraste na esquerda para pilotar e use a barra POT para acelerar. Arraste fora dos botões no lado direito para olhar ao redor.
+Segure o comando do míssil até completar a trava e solte. Em tela tátil, jogue na horizontal. Arraste na esquerda para pilotar e use a barra POT para acelerar. Segure TURBO acima de ITEM para ativar a pós-combustão. Arraste fora dos botões no lado direito para olhar ao redor.
 
 ## Acrobacias
 
-Ganhe altitude e velocidade. Com o manche centralizado, puxe e segure para completar um loop vertical. Neutralize ao reencontrar o horizonte. Para girar sobre o eixo do avião, use mais de 88% do curso lateral e segure. Movimentos menores fazem curvas assistidas. Com **Rolagem livre**, você controla a rotação em todo o curso. No teclado use as setas para o giro ou loop e A/D para o leme.
+Ganhe altitude e velocidade. Com o manche centralizado, puxe e segure para completar um loop vertical. Neutralize ao reencontrar o horizonte. Para girar, incline o manche para o lado e solte na posição desejada. Para fazer uma curva com as asas inclinadas, puxe o manche. Aplique rolagem oposta para nivelar o avião. Para recuperar as curvas assistidas, desative **Rolagem livre**. No teclado use as setas para o giro ou loop e A/D para o leme.
 
 O cliente e o servidor integram a orientação em quatérnios e consultam os mesmos triângulos do terreno. O teste de impacto percorre o deslocamento com pontos nas asas, fuselagem, nariz e cauda. Árvores, embarcações, hangares e construções usam volumes aproximados. As aeronaves não colidem entre si. A câmera de replay tenta manter uma linha de visão desimpedida até o avião, desacelera na aproximação e mostra o impacto antes do retorno.
 

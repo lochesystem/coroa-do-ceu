@@ -241,7 +241,7 @@ finish('Ship')
 def stone(i,t,k):
  x=i*10.5-252
  bottom=220-.0024*x*x
- y=bottom+(319-bottom)*t+sin(i*1.53+t*2)*2.3
+ y=bottom+(data['archHeights'][i]-bottom)*t+sin(i*1.53+t*2)*2.3*(1-t)
  z=(48+sin(.54*i)*3+sin(1.81*i)*3+2*cos(t*11+i)) * k
  return (x,y,z)
 for side in [-1,1]:
@@ -250,13 +250,14 @@ for side in [-1,1]:
    face([stone(i,a,side),stone(i+1,a,side),stone(i+1,h,side),stone(i,h,side)],c)
   x=-246.75+i*10.5;bottom=220-.0024*x*x
   z=stone(i,.4,side)[2]
-  h=(310-bottom)*random.uniform(.33,.93)
-  cyl(x,310-h/2+random.uniform(-3,1),z-3*side,random.uniform(1.5,5.5),h,random.choice([0x746558,0x89725d,0x998572]),6.8,6)
+  cap=(stone(i,1,side)[1]+stone(i+1,1,side)[1])/2
+  h=(cap-9-bottom)*random.uniform(.33,.93)
+  cyl(x,cap-9-h/2+random.uniform(-3,1),z-3*side,random.uniform(1.5,5.5),h,random.choice([0x746558,0x89725d,0x998572]),6.8,6)
   if side<0:continue
   for t,c in [(0,0x504745),(1,0x677d39)]:
    face([stone(i,t,1),stone(i+1,t,1),stone(i+1,t,-1),stone(i,t,-1)],c)
   if i%2==0:
-   tuft(x,318,random.uniform(-36,36),15,6,21,random.choice([0x769645,0x4d7338,0x749237]))
+   tuft(x,cap-1,random.uniform(-36,36),15,6,21,random.choice([0x769645,0x4d7338,0x749237]))
 finish('Arch')
 export('Baia','Arch','Ship','Lamp','Beacon')
 # Offshore flight deck, gantries and retractable hangar door. Origin at the seat.

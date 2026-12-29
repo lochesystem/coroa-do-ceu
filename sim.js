@@ -11,7 +11,7 @@ export const clamp = (x, l = -1, h = 1) => Math.max(l, Math.min(h, x)),
   wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x)),
   rot = (p) =>
     p.q
-      ? new Quaternion().fromArray(p.q)
+      ? new Quaternion().fromArray(p.q).normalize()
       : new Quaternion().setFromEuler(new Euler(p.pitch, p.yaw, p.bank, 'YXZ')),
   vec = (p) => new V(p.x, p.y, p.z),
   dir = (p) => new V(0, 0, -1).applyQuaternion(rot(p)),
@@ -56,6 +56,10 @@ function field(x, z) {
   let f = (i, j) => table[(i & 255) + ((j & 255) << 8)]
   return (1 - v) * (f(a, b) * (1 - u) + f(a + 1, b) * u) + v * (f(a, b + 1) * (1 - u) + f(a + 1, b + 1) * u)
 }
+function ease(u) {
+  u = clamp(u, 0, 1)
+  return u * u * (3 - 2 * u)
+}
 for (let i = 0; i < heights.length; i++) {
   let x = (i % stride) * spacing - 3600,
     z = Math.floor(i / stride) * spacing - 3600
@@ -63,18 +67,50 @@ for (let i = 0; i < heights.length; i++) {
     warp = field(x / 168, z / 168),
     fine = field(x / 55, z / 55),
     ridge = Math.abs(field(x / 104 + warp * 0.45, z / 192))
+  const fold = field(z / 242, x / 273)
+  const rib = 1 - Math.abs(field(x / 119 + fold * 0.71, z / 142 + warp * 0.86))
   for (let [a, b, w, y] of peaks) {
     let u = ((x - a) ** 2 + (z - b) ** 2) / w ** 2
     if (u < 1.5) {
-      let d = Math.max(0, u + 0.12 * warp + 0.05 * fine)
+      if (y >= 350) {
+        // Warp ridgelines at several scales. Asymmetric shoulders and gullies below the summit.
+        const r = Math.sqrt(u) + 0.135 * warp + 0.074 * fold + 0.033 * fine
+        const toe = ease((1.05 - r) / 0.48),
+          summit = ease((0.86 - r) / 0.83)
+        const ravine = 1 - rib * rib
+        h = Math.max(
+          h,
+          y *
+            (toe * (0.42 + 0.12 * fold + 0.068 * warp + 0.044 * fine - 0.17 * ravine) +
+              summit * (0.66 - 0.22 * ridge)) -
+            36 +
+            18 * warp,
+        )
+        continue
+      }
+      let d = Math.max(0, u + 0.12 * warp + 0.05 * fine + (y === 345 ? 0.24 * fold + 0.13 * ridge : 0))
       let peak = 1 - d ** 1.72
       h = Math.max(h, y * (peak + 0.16 * warp - 0.19 * ridge + 0.05 * fine) - 12)
     }
   }
   if (z < -800) h = Math.min(h, (Math.abs(x - 170 * Math.sin(z / 260)) - 115) * 3)
   let lane = Math.min(Math.abs(x), Math.abs(z), Math.abs(Math.abs(x) - Math.abs(z)) * 0.707)
-  if (x * x + z * z > 420000) h = Math.min(h, 45 + Math.max(0, lane - 69) * 2.65)
+  if (x * x + z * z > 420000 && h > 45) {
+    const old = 45 + Math.max(0, lane - 69) * 2.65
+    if (x > 1100 && z > 0 && z < 1000 && x > z + 450) h = Math.min(h, old)
+    else h = 45 + (h - 45) * ease((lane - 54) / (260 + warp * 85 + fold * 42))
+  }
   heights[i] = Math.max(-38, h)
+}
+// Round the sharpest ridge samples without flattening the coastline or runway corridors.
+for (let pass = 0; pass < 2; pass++) {
+  const orig = heights.slice()
+  for (let i = stride + 1; i < orig.length - stride - 1; i++) {
+    const f = ease((orig[i] - 90) / 120)
+    if (!f) continue
+    const h = (orig[i - stride] + orig[i + stride] + orig[i - 1] + orig[i + 1]) * 0.25
+    heights[i] += (h - orig[i]) * f * 0.72
+  }
 }
 // Short downhill water paths carry sediment, depositing it where the slope softens.
 for (let n = 0; n < 35000; n++) {
@@ -145,6 +181,20 @@ for (let i = 0; i < heights.length; i++) {
     }
   }
 }
+export const archHeights = Array.from(
+  { length: 49 },
+  (_, i) =>
+    297 +
+    21 * Math.cos(i * 0.287) +
+    11 * Math.sin(i * 0.64) +
+    5 * Math.sin(1.53 * i) +
+    27 * Math.abs(i / 24 - 1),
+)
+function archTop(x) {
+  const f = (x + 252) / 10.5,
+    i = Math.floor(f)
+  return archHeights[i] + (archHeights[i + 1] - archHeights[i]) * (f - i)
+}
 export function solid(p) {
   const { x, y, z } = p,
     ax = Math.abs(x),
@@ -195,7 +245,7 @@ export function solid(p) {
                   : 18 - (y - 199) * 2
     if ((x - 895) ** 2 + (z - 2214) ** 2 < radius ** 2) return true
   }
-  if (ax < 252 && Math.abs(z) < 50 && y < 320 && y > 220 - ax * ax * 0.0024) return true
+  if (ax < 252 && Math.abs(z) < 50 && y < archTop(x) && y > 220 - ax * ax * 0.0024) return true
   if (x > 1300 && x < 2400 && z > -50 && z < 1040) {
     for (let i = 0; i < blocks.length; i++) {
       const [a, b, w, h] = blocks[i],
@@ -304,6 +354,11 @@ export function pilot(i, j, name, bot = false) {
     item: -1,
     shield: 0,
     boost: 0,
+    nitro: 1,
+    turbo: false,
+    recharge: 0,
+    exhausted: false,
+    tookControl: false,
     heal: 0,
     lock: 0,
     target: -1,
@@ -453,7 +508,7 @@ export const airframes = [
     gun: 2.1,
   },
 ]
-const probes = airframes.map(({ tip, engine, nose, wing, fin }, i) => [
+export const probes = airframes.map(({ tip, engine, nose, wing, fin }, i) => [
   [0, -0.8, 0],
   [0, -0.15, -nose],
   [0, 0, [4.98, 4.6, 4.2, 3.28][i]],
@@ -496,16 +551,33 @@ export function move(p, c, dt) {
   let j = p.j,
     b = clamp(c.roll || 0),
     t = clamp(c.pitch || 0),
-    free = c.free
+    free = !p.bot && c.free !== false
   p.age += dt
   if (p.bot) {
     if (free) p.bank = wrap(p.bank - b * roll[j] * dt * 0.01745)
     else p.bank += clamp(wrap(-b * (c.soft ? 0.72 : 1.13) - p.bank) * 5) * roll[j] * dt * 0.01745
   }
+  // The pickup takes precedence and leaves the on-board reservoir intact.
+  if (!c.turbo) p.exhausted = false
+  p.turbo = !!(c.turbo && !p.exhausted && !p.boost && p.nitro > 0 && p.speed >= 68)
+  if (p.turbo) {
+    p.nitro = Math.max(0, p.nitro - dt / 3)
+    p.recharge = 1
+    if (p.nitro < 1e-6) {
+      p.nitro = 0
+      p.exhausted = true
+    }
+  } else if (p.recharge > 0) p.recharge = Math.max(0, p.recharge - dt)
+  else p.nitro = Math.min(1, p.nitro + dt / 8)
+  const burn = p.turbo || p.boost > 0
   let rate = roll[j] / 135,
-    desired = clamp(c.gas || 0, 0, 1) * max[j] + (p.boost > 0 ? 120 : 0)
+    desired = burn ? max[j] + (p.boost ? 120 : 103) : clamp(c.gas || 0, 0, 1) * max[j]
   p.speed +=
-    clamp((desired - p.speed) * 1.35 - 23 * Math.sin(p.pitch) - 8 * Math.abs(Math.sin(p.bank)), -85, 82) * dt
+    clamp(
+      (desired - p.speed) * (burn ? 2.4 : 1.35) - 23 * Math.sin(p.pitch) - 8 * Math.abs(Math.sin(p.bank)),
+      -85,
+      burn ? 169 : 82,
+    ) * dt
   if (p.speed < 68 && p.age < 6 && p.y <= 124.01 && !p.q) {
     p.pitch = 0
     p.bank = 0
@@ -523,7 +595,8 @@ export function move(p, c, dt) {
       let rollRate = direct ? -b * authority : clamp((-b * (c.soft ? 0.72 : 1.13) - lateral) * 4) * authority
       if (!b && Math.abs(lateral) < 0.0001) rollRate = 0
       let pitchRate = turn * t * 1.14
-      if (p.age < 4.3 && !direct && !c.manual && p.pitch < 0.105 && t === 0 && Math.abs(p.bank) < 1.3)
+      if (b || t || c.yaw) p.tookControl = true
+      if (p.age < 4.3 && !p.tookControl && !c.manual && p.pitch < 0.105)
         pitchRate += Math.min(0.43, (0.105 - p.pitch) / dt)
       q.multiply(
         new Quaternion().setFromEuler(
