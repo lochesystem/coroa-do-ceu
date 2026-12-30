@@ -1,9 +1,13 @@
 # Coroa do Céu • Twin Tails
-### Alfa 0.19.0
+### Alfa 0.19.1
 
-[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.19.0) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
+[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.19.1) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
 
 Dispute uma única coroa na Baía da Coroa. Decole, atravesse o marcador dourado e sobreviva por cinco minutos. O piloto que acertar o tiro fatal fica com a coroa. O tempo reinicia a cada transferência, exceto quando a sala escolhe **Tempo herdado**. Em caso de colisão fatal a coroa fica livre. Quem cai vê a cena por fora e volta à garagem em cinco segundos.
+
+## Mãos livres em VR • 0.19.1
+
+A palma acompanha o centro do controle e o eixo da mão segue a direção de apontar, preservando a rotação do pulso. As poses encaixadas permanecem independentes.
 
 ## Luvas e inspeção em VR • 0.19.0
 

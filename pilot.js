@@ -4,6 +4,20 @@ import { swatch } from './finishes.js'
 
 const Z = new T.Vector3(0, 0, 1)
 const rad = Math.PI / 180
+// Grip supplies the physical palm position and roll. Swing its longitudinal
+// axis onto the pointing ray without inheriting the ray's arbitrary twist.
+const forward = new T.Vector3(0, 0, -1)
+const u = new T.Vector3(), v = new T.Vector3(), swing = new T.Quaternion()
+export function freePalm(hand, origin, grip, aim, sign) {
+  u.copy(forward).applyQuaternion(grip.quaternion)
+  v.copy(forward).applyQuaternion(aim.quaternion)
+  swing.setFromUnitVectors(u, v)
+  hand.quaternion.copy(origin.quaternion).multiply(swing).multiply(grip.quaternion)
+  // The GLB pivot sits in the shaft. Centre the palm on the tracked grip.
+  u.set(0.046 * sign, 0, 0.024).applyQuaternion(hand.quaternion)
+  hand.position.copy(grip.position).applyQuaternion(origin.quaternion).add(origin.position).sub(u)
+}
+
 export function flightGlove(template, root, sleeve) {
   const model = clone(template)
   const jacket = model.getObjectByName('Jacket')
@@ -59,10 +73,10 @@ export function flightGlove(template, root, sleeve) {
             ? power
               ? 0.88 + 0.12 * trigger
               : 0.78 + 0.22 * trigger
-            : 0.065 + 0.935 * trigger
+            : 0.035 + 0.965 * trigger
           : held
             ? 1
-            : 0.12 + i * 0.038 + (0.88 - i * 0.038) * squeeze
+            : 0.18 + i * 0.055 + (0.82 - i * 0.055) * squeeze
       curl[i] += (target - curl[i]) * k
       const f = finger[i],
         a = curl[i]
@@ -75,7 +89,7 @@ export function flightGlove(template, root, sleeve) {
         curl[4]) *
       k
     thumb[0].rotation.z = rad * (-38 + 38 * curl[4])
-    thumb[0].rotation.x = rad * (-16 + 16 * curl[4])
+    thumb[0].rotation.x = rad * (held ? -16 : -42) * (1 - curl[4])
     thumb[1].rotation.x = rad * (-9 + 8 * curl[4])
     thumb[2].rotation.z = rad * (-17 + 14 * curl[4])
     strap.material.emissive.setHex(held ? 0x005438 : near ? 0x714008 : 0)

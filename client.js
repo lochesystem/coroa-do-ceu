@@ -1,4 +1,4 @@
-import { flightGlove, leverShade, cabinShadows } from './pilot.js'
+import { freePalm, flightGlove, leverShade, cabinShadows } from './pilot.js'
 import { tour, center as liftCenter } from './inspection.js'
 import { obscured } from './weather.js'
 import { actuators, pose, checkSurfaces } from './controls-airframe.js'
@@ -1245,7 +1245,7 @@ function menu() {
     })
     if (!vr) {
       rect(r - 177, 35, 177, 35, '#071c2ddd')
-      txt('ALFA     /     0.19.0', r - 88, 53, 16, white, 'center')
+      txt('ALFA     /     0.19.1', r - 88, 53, 16, white, 'center')
     }
     return
   }
@@ -1753,8 +1753,7 @@ function poseHands(dt, inside) {
       if (!main) hand.rotateZ((sign * Math.PI) / 2)
       ;(main ? handle : power).value = 1
     } else {
-      hand.position.copy(h.pose.position).applyQuaternion(origin.quaternion).add(origin.position)
-      hand.quaternion.copy(origin.quaternion).multiply(h.pose.quaternion)
+      freePalm(hand, origin, h.pose, h.aim, sign)
     }
     h.animate(
       sign,

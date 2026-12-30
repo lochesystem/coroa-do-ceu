@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { Group, Vector3, Ray, Box3 } from 'three'
-import { flightGlove } from './pilot.js'
+import { freePalm, flightGlove } from './pilot.js'
 import { tour, center, home } from './inspection.js'
 
 const file = readFileSync('assets/Pilot.glb')
@@ -60,3 +60,21 @@ assert.ok(walk.position.equals(home) && walk.yaw === 0)
 console.log(
   'Finger isolation, mirroring, sleeve anchors, 360° drag with both triggers, snap turn and return OK',
 )
+
+// Emulate two mirrored Touch grips, with an independently twisted pointing ray.
+for (const sign of [-1, 1]) for (const roll of [-1.5, 0, 1.5]) {
+  const origin = new Group(), grip = new Group(), aim = new Group(), hand = new Group()
+  origin.rotation.y = 0.7
+  origin.position.set(-0.2, 0.1, 0.03)
+  grip.position.set(sign * 0.25, -0.3, -0.4)
+  aim.rotation.set(-0.2, sign * 0.42, roll, 'YXZ')
+  const expected = origin.quaternion.clone().multiply(aim.quaternion)
+  grip.quaternion.copy(aim.quaternion)
+  grip.rotateX(0.67)
+  aim.rotateZ(0.36)
+  freePalm(hand, origin, grip, aim, sign)
+  assert.ok(hand.quaternion.angleTo(expected) < 1e-6)
+  const center = new Vector3(0.046 * sign, 0, 0.024)
+  assert.ok(hand.localToWorld(center).distanceTo(origin.localToWorld(grip.position.clone())) < 1e-6)
+}
+console.log('Free palm alignment, independent roll and recentering OK')
