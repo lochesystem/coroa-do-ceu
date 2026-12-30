@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import * as T from 'three'
-import { nearestBay, workshop } from './workshop.js'
+import { nearestBay, workshop, shutterOpening } from './workshop.js'
 import { spawn, vec, airframes } from './sim.js'
 
 const assets = {}
@@ -84,3 +84,15 @@ for (const name of ['Cart', 'Gantry', 'Vest', 'Sleeve', 'Thigh', 'Boot', 'Glove'
   }
 }
 console.log('Shared crew and crate textures, UV limits and triangle seams OK')
+
+for (const seconds of [-3, -2.4, -1.8, -1.2, -0.6, 0]) {
+  const opening = shutterOpening(seconds)
+  assert.equal(opening, shutterOpening(30, -seconds))
+  update(vec(spawn(0)), null, 0, 0, seconds, opening, false)
+  assert.equal(parts('Wand').material.emissive.getHex(), seconds < 0 ? 0xff3914 : 0x3affba)
+}
+assert.equal(shutterOpening(-2.4), 0)
+assert.equal(shutterOpening(-1.2), 0.5)
+assert.ok(shutterOpening(-1.8) < 0.25 && shutterOpening(-0.6) > 0.75)
+assert.equal(shutterOpening(0), 1)
+assert.equal(shutterOpening(10), 1)

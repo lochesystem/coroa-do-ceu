@@ -18,6 +18,10 @@ export function nearestBay(eye) {
   })
   return nearest
 }
+// Finish before throttle input can move the plane, even on a full-power launch.
+export function shutterOpening(time, dead = 0) {
+  return T.MathUtils.smoothstep(dead > 0 ? -dead : time, -2.4, 0)
+}
 function panels(parent) {
   const paints = ['deck', 'door', 'wall'].map(paintBay)
   const plane = new T.PlaneGeometry()
@@ -304,7 +308,7 @@ export function workshop(scene, assets) {
     const open = slot === id ? opening : 1
     shutter.visible = open < 1
     shutter.position.y = 8.65 + open * 28
-    const go = open > 0 || display
+    const go = open >= 1 || display
     materials.Wand.material.color.set(go ? 0x11ffff : 0xff8953)
     materials.Wand.material.emissive.set(go ? 0x3affba : 0xff3914)
     for (let k = 0; k < 2; k++) {

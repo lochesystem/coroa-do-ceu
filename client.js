@@ -1,5 +1,5 @@
 import { cargo } from './service-art.js'
-import { workshop } from './workshop.js'
+import { workshop, shutterOpening } from './workshop.js'
 import { studio } from './clip.js'
 import { flightTape } from './flight-tape.js'
 import { finishFleet } from './finishes.js'
@@ -2549,8 +2549,11 @@ function frame() {
   cabin.visible = !!inside
   const display = on('jets')
   // The local shutter reopens on respawn. Other pilots retain an unobstructed runway.
-  const launchTime = active && !rep && !film && here.deaths ? here.age : s?.time
-  const opening = display || (!active && cal) ? 0 : active && !rep ? clamp(launchTime / 0.83, 0, 1) : 1
+  const opening = display || (!active && cal)
+    ? 0
+    : active && (!rep || vr)
+      ? shutterOpening(shipTime, film ? 0 : here.dead)
+      : 1
   camRig.position.set(0, 0, 0)
   camRig.rotation.set(0, 0, 0)
   if (!vr) {
