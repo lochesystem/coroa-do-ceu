@@ -99,7 +99,7 @@ for (let j = 0; j < 4; j++) {
     assert.ok(nodes.includes(prefix + j))
     if (prefix === 'Cabin') {
       for (const [name, pivot] of [
-        ['Grip', [j === 1 ? 0.345 : 0.09, -0.535, -0.323]],
+        ['Grip', [0.345, -0.535, -0.323]],
         ['Power', [-0.375, -0.403, -0.28]],
       ]) {
         const actual = gltf.nodes.find((node) => node.name === name).translation

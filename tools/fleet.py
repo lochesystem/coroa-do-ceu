@@ -317,7 +317,7 @@ for j in range(4):
    leather=material("Leather","303c46",0,.67)
    tread=material("Tread","4c5964",.55,.52)
    cockpit()
-   B.data.objects['Grip'].location=(.345 if j==1 else .09,.323,-.535)
+   B.data.objects['Grip'].location=(.345,.323,-.535)
    B.data.objects['Power'].location=(-.375,.28,-.403)
   else:plane()
   path=out+'/'+('Cabin' if cabin else 'Jet')+str(j)

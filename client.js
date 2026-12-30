@@ -452,7 +452,10 @@ async function boot() {
     loadBay(loader),
     Promise.all(
       ['Jet', 'Cabin'].flatMap((n) =>
-        [0, 1, 2, 3].map(async (j) => (await loader.loadAsync('assets/' + n + j + '.glb?v=0110')).scene),
+        [0, 1, 2, 3].map(async (j) => {
+          const version = n === 'Cabin' && j !== 1 ? '0111' : '0110'
+          return (await loader.loadAsync('assets/' + n + j + '.glb?v=' + version)).scene
+        }),
       ),
     ),
     loader.loadAsync('assets/Lanca.glb?v=071'),
@@ -471,6 +474,7 @@ async function boot() {
       ['Power', powers],
     ]) {
       let part = cab[i].getObjectByName(name)
+      part.userData.mount = part.position.clone()
       part.removeFromParent()
       part.position.set(0, 0, 0)
       list.push(part)
@@ -529,10 +533,12 @@ function select(j) {
 }
 function seat() {
   let a = pref.seat[pref.j],
-    sign = pref.left ? -1 : 1
+    sign = pref.left ? -1 : 1,
+    mount = grips[pref.j].userData.mount,
+    power = powers[pref.j].userData.mount
   cabin.position.set(-(a.x || 0), -(a.y || 0), -(a.z || 0))
-  stick.position.set(sign * (pref.j === 1 ? 0.345 : 0.09), -0.535 + (a.h || 0), -0.323 + (a.d || 0))
-  throttle.position.set(-sign * 0.375, -0.403 + (a.h || 0), -0.28 + (a.d || 0))
+  stick.position.set(sign * mount.x, mount.y + (a.h || 0), mount.z + (a.d || 0))
+  throttle.position.set(sign * power.x, power.y + (a.h || 0), power.z + (a.d || 0))
 }
 function nav(p) {
   viewYaw = viewPitch = 0
@@ -1042,7 +1048,7 @@ function menu() {
     })
     if (!vr) {
       rect(r - 177, 35, 177, 35, '#071c2ddd')
-      txt('ALFA     /     0.11.0', r - 88, 53, 16, white, 'center')
+      txt('ALFA     /     0.11.1', r - 88, 53, 16, white, 'center')
     }
     return
   }

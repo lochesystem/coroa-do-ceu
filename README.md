@@ -1,9 +1,13 @@
 # Coroa do Céu • Twin Tails
-### Alfa 0.11.0
+### Alfa 0.11.1
 
-[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.11.0) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
+[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.11.1) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
 
 Dispute uma única coroa na Baía da Coroa. Decole, atravesse o marcador dourado e sobreviva por cinco minutos. O piloto que acertar o tiro fatal fica com a coroa. O tempo reinicia a cada transferência, exceto quando a sala escolhe **Tempo herdado**. Em caso de colisão fatal a coroa fica livre. Quem cai vê a cena por fora e volta à garagem em cinco segundos.
+
+## Manche lateral • 0.11.1
+
+[Conferir as quatro cabines](docs/manches-0111.jpg). Andorinha, Condor e Arraia agora seguem a posição do Falcão. O jogo lê o encaixe do modelo, espelha os comandos para canhotos e aplica os ajustes de altura e distância de cada aeronave.
 
 ## Cabines • 0.11.0
 
