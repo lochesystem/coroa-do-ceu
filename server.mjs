@@ -2,7 +2,7 @@ import { createServer } from 'node:http'
 import { WebSocketServer } from 'ws'
 import { randomBytes } from 'node:crypto'
 import { create, pilot, step, drop, clamp, names } from './sim.js'
-const http = createServer((req, res) => res.end('Coroa do Céu • 0.7.0 • online'))
+const http = createServer((req, res) => res.end('Coroa do Céu • 0.7.2 • online'))
 const rooms = new Map(),
   wss = new WebSocketServer({ server: http, maxPayload: 2048 }),
   send = (w, v) => {

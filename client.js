@@ -1,3 +1,4 @@
+import { fleetAt } from './patrol.js'
 import { ordnance } from './ordnance.js'
 import { cinema } from './cinema.js'
 import { nozzle, boostBlur } from './propulsion.js'
@@ -5,6 +6,7 @@ import * as T from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { V, box, sphere, lit, mesh, loadBay, world, crown, group } from './world.js'
 import {
+  ships,
   jets,
   airframes,
   hp,
@@ -741,7 +743,7 @@ function menu() {
     })
     if (!vr) {
       rect(r - 177, 35, 177, 35, '#071c2ddd')
-      txt('ALFA     /     0.7.1', r - 88, 53, 16, white, 'center')
+      txt('ALFA     /     0.7.2', r - 88, 53, 16, white, 'center')
     }
     return
   }
@@ -1791,7 +1793,7 @@ function beginReplay(e) {
   viewPitch = viewYaw = 0
   fx(440, 30, 0.65, 0.93, 'noise')
 }
-function external(v, range) {
+function external(v, range, fleet) {
   const target = vec(v),
     back = dir(v).negate(),
     side = new V(-back.z, 0, back.x)
@@ -1808,7 +1810,7 @@ function external(v, range) {
         .multiplyScalar(d)
         .add(target)
       pos.y = Math.max(ground(pos.x, pos.z) + 5, pos.y)
-      if (!solid(pos) && clear(pos, target)) return pos
+      if (!solid(pos, fleet) && clear(pos, target, fleet)) return pos
     }
   }
   return target.addScaledVector(up, range)
@@ -1832,16 +1834,17 @@ function playback() {
       return v
     }),
     v = planes[me]
+  const fleet = s.patrol ? fleetAt(stamp) : ships
   v.dead = elapsed < 2.65 ? 0 : 5
   if (v.dead && !replay.boom) {
-    explode(vec(e).lerp(external(v, 34), 0.17))
+    explode(vec(e).lerp(external(v, 34, fleet), 0.17))
     replay.boom = true
     fx(780, 44, 1.4, 0.84, 'noise')
   }
-  let pos = external(v, 29 + clamp((elapsed - 2.1) * 1.2, 0, 1) * 26)
+  let pos = external(v, 29 + clamp((elapsed - 2.1) * 1.2, 0, 1) * 26, fleet)
   replayCam.position.copy(pos)
   replayCam.lookAt(vec(v).add(new V(0, v.dead ? Math.min(7, (elapsed - 2.65) * 5) : 0, 0)))
-  return { ...a, planes }
+  return { ...a, planes, fleet, time: stamp }
 }
 function renderActors(data, t, hide) {
   for (let p of data.planes) {
@@ -1908,6 +1911,11 @@ function frame() {
     cal = on('calibrate'),
     rep = active && replay && !replay.skip,
     inside = cal || (active && (vr || !pref.third) && !rep)
+  // Use server time with at most one snapshot of extrapolation between packets.
+  const shipTime = active
+    ? s.time + (ws && playing ? clamp((performance.now() - lastNet) / 1000, 0, 0.05) : 0)
+    : tm
+  const traffic = active && !s.patrol ? ships : fleetAt(shipTime)
   let here = active ? p : { ...pilot(0, pref.j, 'Teste'), gas: 0 }
   showcase.visible = !active && !cal
   cabin.visible = !!inside
@@ -1943,7 +1951,7 @@ function frame() {
       cam.position.set(0, 4.9, 18)
       const view = cam.position.clone().applyQuaternion(rig.quaternion)
       for (let t = 0.1; t <= 1.01; t += 0.1) {
-        if (solid(vec(here).addScaledVector(view, t))) {
+        if (solid(vec(here).addScaledVector(view, t), traffic)) {
           cam.position.multiplyScalar(Math.max(0.04, t - 0.12))
           if (t < 0.55) occluded = true
           break
@@ -2006,7 +2014,9 @@ function frame() {
     }
   })
   const eye = rep ? replayCam.position : cam.getWorldPosition(new V())
-  sky(tm, rig.position, data ? data.planes : null)
+  const fleet = rep ? data.fleet || traffic : traffic
+  const seaTime = rep ? data.time : shipTime
+  sky(tm, rig.position, data ? data.planes : null, fleet, seaTime)
   drawShots(data, eye, tm, inside, me)
   effects(dt, rep ? replayCam.position : rig.position)
   audio(playing ? p : null, s, c, pref.volume, pref.effects, pref.engines)
@@ -2016,13 +2026,13 @@ function frame() {
     const previousTarget = R.getRenderTarget()
     try {
       R.xr.enabled = false
-      sky(tm, replayCam.position)
+      sky(tm, replayCam.position, undefined, fleet, seaTime)
       R.setRenderTarget(rt)
       R.render(scene, replayCam)
     } finally {
       R.setRenderTarget(previousTarget)
       R.xr.enabled = true
-      sky(tm, rig.position)
+      sky(tm, rig.position, undefined, fleet, seaTime)
     }
     monitor.visible = true
   }

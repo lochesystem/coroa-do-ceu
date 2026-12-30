@@ -1,9 +1,15 @@
 # Coroa do Céu • Twin Tails
-### Alfa 0.7.1
+### Alfa 0.7.2
 
-[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.7.1) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
+[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.7.2) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
 
 Dispute uma única coroa na Baía da Coroa. Decole, atravesse o marcador dourado e sobreviva por cinco minutos. O piloto que acertar o tiro fatal fica com a coroa. O tempo reinicia a cada transferência, exceto quando a sala escolhe **Tempo herdado**. Em caso de colisão fatal a coroa fica livre. Quem cai vê a cena por fora e volta à garagem em cinco segundos.
+
+## Patrulha da baía • 0.7.2
+
+As seis lanchas navegam aos pares em três circuitos contínuos. As mais rápidas cruzam o vão central da ponte a 15 m/s. Outras contornam o farol a 11 m/s e percorrem a costa oeste a 13 m/s. A espuma acompanha a direção do casco.
+
+A simulação calcula as rotas pelo tempo da partida. Aviões, projéteis e câmeras consultam as mesmas posições. O replay usa o instante gravado. Salas conectadas a um servidor anterior mantêm as posições fixas até a atualização do servidor. Execute `node boats-test.mjs` para verificar rotas e colisões.
 
 ## Rasantes e armamento • 0.7.1
 

@@ -1,3 +1,4 @@
+import { fleetAt } from './patrol.js'
 import { Vector3 as V, Quaternion, Euler } from 'three'
 export const jets = ['Andorinha', 'Falcão', 'Condor', 'Arraia'],
   hp = [85, 95, 130, 105],
@@ -148,7 +149,11 @@ for (let i = 0; i < 9; i++)
       y = ground(x, z)
     if (y > 35 && i !== 4 && j !== 4 && z > 105) blocks.push([x, z, 25 + r() * 14, y + 60 + r() ** 2 * 420])
   }
-export const ships = Array.from({ length: 6 }, (_, k) => [(-1) ** k * (230 + 173 * k), 1910 + 97 * k, 0.21 * k])
+export const ships = Array.from({ length: 6 }, (_, k) => [
+  (-1) ** k * (230 + 173 * k),
+  1910 + 97 * k,
+  0.21 * k,
+])
 export const forest = []
 const patches = new Map(),
   prng = rand(725)
@@ -195,7 +200,7 @@ function archTop(x) {
     i = Math.floor(f)
   return archHeights[i] + (archHeights[i + 1] - archHeights[i]) * (f - i)
 }
-export function solid(p) {
+export function solid(p, fleet = ships) {
   const { x, y, z } = p,
     ax = Math.abs(x),
     az = Math.abs(z - 1650)
@@ -217,8 +222,9 @@ export function solid(p) {
         } else if (d + ((t - 0.3) * 0.92) ** 2 < 0.75) return true
       }
   }
-  if (y < 21 && z > 1870 && z < 2450)
-    for (let [a, b, t] of ships) {
+  if (y < 21)
+    for (let [a, b, t] of fleet) {
+      if (Math.abs(x - a) > 33 || Math.abs(z - b) > 33) continue
       let u = Math.abs((x - a) * Math.cos(t) - (z - b) * Math.sin(t)),
         v = (z - b) * Math.cos(t) + (x - a) * Math.sin(t)
       if (
@@ -296,15 +302,16 @@ export function solid(p) {
   }
   return false
 }
-export function clear(a, b) {
+export function clear(a, b, fleet = ships) {
   let n = Math.ceil(dist(a, b) / 4)
-  for (let i = 1; i < n; i++) if (solid(vec(a).lerp(b, i / n))) return false
+  for (let i = 1; i < n; i++) if (solid(vec(a).lerp(b, i / n), fleet)) return false
   return true
 }
 const center = () => ({ x: 0, y: 450, z: 0 })
 export function create(shared = false, training = false, bots = true) {
   let s = {
     time: -3,
+    patrol: true,
     king: -1,
     left: 300,
     shared,
@@ -392,7 +399,7 @@ export function drop(s, p) {
   crown(s, -1)
   s.crown = vec(p)
   s.crown.y = Math.max(250, ground(p.x, p.z) + 100, p.y)
-  if (solid(s.crown) || s.crown.length() > 2950) s.crown = center()
+  if (solid(s.crown, s.patrol ? fleetAt(s.time) : ships) || s.crown.length() > 2950) s.crown = center()
   s.drop = s.time
 }
 function death(s, p, k, t) {
@@ -426,7 +433,7 @@ function hurt(s, p, k, v, t) {
   event(s, 'hit', p, k)
   if (p.hp <= 0) death(s, p, k, t)
 }
-function ai(s, p) {
+function ai(s, p, fleet) {
   let king = s.king === p.i,
     goal = s.planes[s.king] || s.crown
   let a = s.time * 0.144 + p.i,
@@ -446,7 +453,7 @@ function ai(s, p) {
     pitch = Math.atan2(v.y, Math.hypot(v.x, v.z))
   for (let i = 1; i <= 5; i++) {
     let l = vec(p).addScaledVector(f, 85 * i)
-    if (solid(l) || ground(l.x, l.z) > l.y - 60) pitch = Math.max(pitch, 0.83)
+    if (solid(l, fleet) || ground(l.x, l.z) > l.y - 60) pitch = Math.max(pitch, 0.83)
   }
   let fire =
     !s.training &&
@@ -530,7 +537,7 @@ export const probes = airframes.map(({ tip, engine, nose, wing, fin }, i) => [
     ].map(([x, y, z]) => [x * k, y, z]),
   ),
 ])
-function impact(p, prev, before) {
+function impact(p, prev, before, fleet) {
   let q = rot(p),
     steps = Math.max(1, Math.ceil(dist(p, prev) / 1.8))
   for (let i = 1; i <= steps; i++) {
@@ -538,7 +545,7 @@ function impact(p, prev, before) {
       o = before.clone().slerp(q, u),
       center = prev.clone().lerp(p, u)
     for (let [x, y, z] of probes[p.j]) {
-      if (solid(new V(x, y, z).applyQuaternion(o).add(center))) {
+      if (solid(new V(x, y, z).applyQuaternion(o).add(center), fleet)) {
         Object.assign(p, center)
         if (!p.bot) orient(p, o)
         return true
@@ -603,7 +610,8 @@ export function move(p, c, dt) {
           new Euler(pitchRate * dt, -(c.yaw || 0) * 0.75 * turn * dt, rollRate * dt, 'YXZ'),
         ),
       )
-      if (!direct) q.premultiply(new Quaternion().setFromAxisAngle(new V(0, 1, 0), lateral * turn * 1.22 * dt))
+      if (!direct)
+        q.premultiply(new Quaternion().setFromAxisAngle(new V(0, 1, 0), lateral * turn * 1.22 * dt))
       if (p.speed < 46)
         q.premultiply(
           new Quaternion().setFromAxisAngle(new V(Math.cos(p.yaw), 0, -Math.sin(p.yaw)), -0.65 * dt),
@@ -640,6 +648,7 @@ export function step(s, cmd, dt = 1 / 60) {
   if (s.win >= 0) return
   s.time += dt
   if (s.time < 0) return
+  const fleet = s.patrol ? fleetAt(s.time) : ships
   let cap = 1e9,
     who = -1
   if (s.king < 0 && s.time - s.drop > 15) s.crown = center()
@@ -656,11 +665,11 @@ export function step(s, cmd, dt = 1 / 60) {
       }
       continue
     }
-    let c = p.bot ? ai(s, p) : cmd[p.i] || {},
+    let c = p.bot ? ai(s, p, fleet) : cmd[p.i] || {},
       prev = vec(p),
       before = rot(p)
     move(p, c, dt)
-    if (impact(p, prev, before)) {
+    if (impact(p, prev, before, fleet)) {
       death(s, p, -1, 'Impacto')
       continue
     }
@@ -716,7 +725,7 @@ export function step(s, cmd, dt = 1 / 60) {
       for (let q of s.planes)
         if (!q.dead && !q.out && p !== q && !q.protect && dist(p, q) < 850) {
           let dot = f.dot(vec(q).sub(p).normalize())
-          if (dot > best && clear(p, q)) {
+          if (dot > best && clear(p, q, fleet)) {
             best = dot
             tgt = q.i
           }
@@ -754,13 +763,13 @@ export function step(s, cmd, dt = 1 / 60) {
     let q = s.planes[m.target]
     if (q && !q.dead && !q.out) {
       let v = vec(q).sub(m).normalize()
-      if (v.dot(m.v) < -0.1 || !clear(m, q)) m.target = -1
+      if (v.dot(m.v) < -0.1 || !clear(m, q, fleet)) m.target = -1
       else m.v.lerp(v, dt * 4).normalize()
     }
     let d = (m.m ? 430 : 900) * dt,
       a = vec(m),
       b = a.clone().addScaledVector(m.v, d)
-    if (solid(b) || !clear(a, b) || b.length() > 4000) return false
+    if (solid(b, fleet) || !clear(a, b, fleet) || b.length() > 4000) return false
     let victim,
       near = Infinity
     for (let p of s.planes)

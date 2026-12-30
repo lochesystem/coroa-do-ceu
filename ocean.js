@@ -1,3 +1,4 @@
+import { fleetAt, shipAt } from './patrol.js'
 import { wakes } from './wake.js'
 import * as T from 'three'
 import { heights, stride, spacing, ships, rand, tau, clamp } from './sim.js'
@@ -142,6 +143,7 @@ const fragmentShader = `
 uniform sampler2D coast,detail;
 uniform float time;
 uniform vec4 vessels[6];
+uniform vec2 washData[6];
 varying vec3 worldPos,normalSea;
 varying float compression;
 void main(){
@@ -184,13 +186,28 @@ void main(){
  float iron=max(tower*(1.-smoothstep(310.,340.,bridgeY)),deck)*step(0.,rz)*step(0.,bridgeY);
  float contact=0.;
  float wall=min(length(base*vec2(1.33,1.))-42.,length(p-vec2(895.,2214.))-32.);
- if(p.y>1830.&&p.y<2500.&&abs(p.x)<1200.){
+ float propWash=0.;
+ if(p.y>520.&&p.y<3200.&&abs(p.x)<2200.){
  for(int i=0;i<6;i++){
  vec4 ship=vessels[i];
  vec2 q=p-ship.xy;
+ if(max(abs(q.x),abs(q.y))>194.)continue;
  vec2 local=vec2(dot(q,vec2(ship.w,-ship.z)),dot(q,ship.zw));
  vec2 edge=vec2(abs(local.x)-6.+.43*max(0.,-local.y-11.),abs(local.y)-25.);
  float hull=length(max(edge,0.))+min(0.,max(edge.x,edge.y))-2.;
+ // Expanding bow wave and curved propeller tracks, broken up by the sea texture.
+ vec2 washInfo=washData[i];
+ if(washInfo.x>0. && local.y > -30.){
+   float aft=max(0.,local.y-28.);
+   float x=abs(local.x-washInfo.y*aft*aft+(mid.b-.5)*(1.+.04*aft));
+   float spread=1.+.027*aft;
+   float arm=abs(x-(5.+(local.y+25.)*.205));
+   float bow=(1.-smoothstep(.3,3.3*spread,arm))*smoothstep(-30.,-12.,local.y);
+   float screws=(1.-smoothstep(1.,5.5*spread,abs(x-3.2-.034*aft)))*smoothstep(23.,32.,local.y);
+   float fan=(1.-smoothstep(5.,10.+.19*aft,x))*smoothstep(28.,40.,local.y);
+   float fade=1.-smoothstep(10.,washInfo.x*9.5,aft);
+   propWash=max(propWash,fade*(.76*bow+.84*screws+.32*fan));
+ }
  contact=max(contact,1.-smoothstep(.0,5.5,hull));
  hull=hull*2.2+6.*mid.b;
  wall=min(wall,hull);
@@ -205,6 +222,8 @@ void main(){
  float froth=max(crest,swash);
  float lace=texture2D(detail,p/13.-.023*time).a;
  float foam=clamp(.16*froth+smoothstep(.26,.84,froth+grain*1.92+(lace-.5)*.66)*.79,0.,1.)*(1.-contact*.84);
+ foam=max(foam,min(.96,propWash*(.53+lace*.67+grain*1.8)));
+ water+=vec3(.03,.25,.23)*propWash;
  vec3 color=mix(water,sky,fresnel);
  color+=(1.-iron*.89)*gold*(.24*pow(sun,24.)+.53*pow(sun,168.)+2.3*pow(sun,1080.));
  color=mix(color,vec3(.82,.975,1.)+grain*.18,foam);
@@ -225,6 +244,7 @@ export function ocean(scene) {
     centre: { value: new T.Vector2() },
     coast: { value: coastMap() },
     detail: { value: detailMap() },
+    washData: { value: ships.map(() => new T.Vector2()) },
     vessels: { value: ships.map(([x, z, a]) => new T.Vector4(x, z, Math.sin(a), Math.cos(a))) },
   }
   const surface = new T.Mesh(
@@ -234,19 +254,26 @@ export function ocean(scene) {
   surface.frustumCulled = false
   scene.add(surface)
   const wake = wakes(scene, uniforms, vertexShader)
-  return (t, eye, boats, planes) => {
+  return (t, eye, boats, planes, fleet = fleetAt(t), shipTime = t) => {
     if (planes !== undefined) wake(planes, t, level)
     uniforms.time.value = t
     uniforms.centre.value.set(eye.x, eye.z)
     boats.forEach((b, i) => {
-      const [x, z, a] = ships[i],
+      const [x, z, a, speed = 0] = fleet[i],
         s = Math.sin(a),
         c = Math.cos(a)
+      uniforms.vessels.value[i].set(x, z, s, c)
+      const wash = uniforms.washData.value[i]
+      if (speed) {
+        const [px, pz, pa] = shipAt(i, shipTime - 6)
+        const lateral = (px + 28 * Math.sin(pa) - x) * c - (pz + 28 * Math.cos(pa) - z) * s
+        wash.set(speed, clamp(lateral / (6 * speed) ** 2, -0.005, 0.005))
+      } else wash.set(0, 0)
       const bow = level(x - 23 * s, z - 23 * c, t),
         aft = level(x + 23 * s, z + 23 * c, t)
       const port = level(x - 8 * c, z + 8 * s, t),
         star = level(x + 8 * c, z - 8 * s, t)
-      b.position.y = (bow + aft + port + star) * 0.25
+      b.position.set(x, (bow + aft + port + star) * 0.25, z)
       b.rotation.set(Math.atan((bow - aft) / 46), a, Math.atan((star - port) / 16), 'YXZ')
     })
   }

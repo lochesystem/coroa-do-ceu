@@ -409,8 +409,8 @@ export function world(scene, assets) {
  gl_FragColor=linearToOutputTexel(sRGBTransferEOTF(vec4(.19,.91,1.,(.067+.68*k)*edge+.018+k*(.1+.07*sin(time*5.-uv.y*2.)))));}`,
     }),
   )
-  return (t, eye, planes) => {
-    updateOcean(t, eye, boats, planes)
+  return (t, eye, planes, fleet, shipTime) => {
+    updateOcean(t, eye, boats, planes, fleet, shipTime)
     updateClouds(t, eye)
     dome.material.uniforms.time.value = t
     updateForest(eye)
