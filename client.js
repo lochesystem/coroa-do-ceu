@@ -1,3 +1,5 @@
+import { ringCourse } from './rings.js'
+import { courses, clockText, beginTrial, raceStep } from './trials.js'
 import { flightLink } from './network.js'
 import { pursuit } from './pursuit.js'
 import { fleetAt } from './patrol.js'
@@ -503,11 +505,12 @@ function leave() {
   flashes = []
   nav('home')
 }
-function launch(online = false, training = false) {
+function launch(online = false, training = false, course = null) {
   if (!online) {
-    s = create(shared, training, true)
+    s = create(shared, training || course != null, course == null)
     me = 0
     s.planes[0] = pilot(0, pref.j, pilotName || 'Você')
+    if (course != null) beginTrial(s, course)
     if (training) {
       s.planes[0].miss = 1
       s.planes[0].item = 1
@@ -622,6 +625,7 @@ function pause() {
     nav('pause')
     back = 'pause'
   } else if (on('pause')) resume()
+  else if (on('finish')) races(chosen)
   else if (!on('home')) {
     if (['options', 'calibrate', 'controls'].includes(page)) nav(back)
     else leave()
@@ -689,6 +693,229 @@ function activate(i) {
     b.fn()
   }
 }
+const drawRings = ringCourse(scene)
+const records = (pref.runs ??= {})
+const levelNo = (i) => String(i + 1).padStart(2, '0')
+const totalStars = () => courses.reduce((n, c) => n + (records[c.i]?.stars || 0), 0)
+let chosen = 0
+function startRace(i) {
+  if (i > 0 && !records[i - 1]?.stars) return
+  chosen = i
+  launch(false, false, i)
+}
+function races(i) {
+  leave()
+  chosen = i ?? Math.min(9, courses.filter((c) => records[c.i]?.stars).length)
+  nav('trials')
+}
+function finishRace(r) {
+  const i = r.course.i,
+    best = records[i]
+  if (r.stars) {
+    r.fast = !best || r.time < best.time
+    records[i] = {
+      time: Math.min(best?.time ?? Infinity, r.time),
+      stars: Math.max(best?.stars || 0, r.stars),
+      points: Math.max(best?.points || 0, r.points),
+    }
+    save()
+  }
+  fx(r.stars ? 650 : 380, r.stars ? 1400 : 115, 0.5, 0.26)
+  nav('finish')
+}
+function rating(x, y, n, size) {
+  for (let j = 0; j < 3; j++) {
+    g.beginPath()
+    for (let a = 0; a < 10; a++) {
+      const angle = (a * Math.PI) / 5 - Math.PI / 2,
+        d = size * (a % 2 ? 0.48 : 1)
+      g.lineTo(x + j * size * 2.45 + d * Math.cos(angle), y + d * Math.sin(angle))
+    }
+    g.closePath()
+    g.fillStyle = j < n ? gold : '#416077'
+    g.fill()
+  }
+}
+function courseMenu() {
+  const r = s?.trial,
+    result = on('finish')
+  const c = courses[chosen],
+    best = records[chosen]
+  const left = 56,
+    side = W - 480
+  txt('COROA DO CÉU     /     CONTRARRELÓGIO', left, 51, 17, cyan)
+  txt(result ? r.done : 'Circuito de aros', left, 110, 49, white, 'left', 'italic 900')
+  txt(totalStars() + ' / 30', W - 96, 65, 28, gold, 'right')
+  txt('★', W - 69, 65, 31, gold, 'center')
+  if (!result) {
+    const w = (side - left - 44) / 2
+    courses.forEach((track, i) => {
+      const x = left + (i % 2) * (w + 12),
+        y = 173 + Math.floor(i / 2) * 83,
+        selected = i === chosen,
+        rec = records[i],
+        ok = !i || records[i - 1]?.stars
+      const active = ok && focus === buttons.length
+      if (ok)
+        buttons.push({
+          x,
+          y,
+          w,
+          h: 73,
+          label: track.name,
+          fn: () => {
+            chosen = i
+            focus = launchIndex
+          },
+        })
+      rect(x, y, w, 73, active ? '#225770' : selected ? '#20435b' : '#0c283bd9')
+      rect(x, y, 4, 73, active ? white : selected ? gold : ok ? cyan : '#315068')
+      txt(levelNo(i), x + 16, y + 25, 21, ok ? gold : muted)
+      txt(track.name, x + 59, y + 25, 21, ok ? white : muted)
+      if (ok) {
+        rating(x + 68, y + 51, rec?.stars || 0, 10)
+        txt(rec ? clockText(rec.time) : 'Sem tempo', x + w - 16, y + 51, 16, cyan, 'right')
+      } else txt('Conclua a fase ' + levelNo(i - 1), x + 59, y + 51, 16, '#83a1b1')
+    })
+    const launchIndex = buttons.length
+    btn('Decolar   /   ' + levelNo(chosen), side, 610, 424, 63, () => startRace(chosen), true)
+    btn('Voltar', left, 610, 194, 63, leave)
+    btn(jets[pref.j] + '   •   Trocar avião', left + 208, 610, 322, 63, () => select(pref.j + 1), false, true)
+  } else {
+    txt(levelNo(chosen) + '    /    ' + c.name.toUpperCase(), left, 199, 23, cyan)
+    rating(left + 42, 296, r.stars, 43)
+    txt(clockText(r.time), left, 407, 70, white, 'left', 'italic 900')
+    txt(r.points + ' pts    /    ' + r.index + ' de ' + c.gates.length + ' aros', left, 482, 28, gold)
+    txt(
+      !r.stars
+        ? 'Recomece no hangar para tentar novamente.'
+        : r.fast
+          ? 'Novo recorde de tempo!'
+          : 'Percurso completo!',
+      left,
+      544,
+      23,
+      cyan,
+    )
+    if (r.stars && chosen < 9) btn('Próxima fase', left, 610, 313, 63, () => startRace(chosen + 1), true)
+    btn(
+      'Tentar de novo',
+      left + (r.stars && chosen < 9 ? 326 : 0),
+      610,
+      311,
+      63,
+      () => startRace(chosen),
+      !r.stars || chosen === 9,
+    )
+    btn('Percursos', side, 610, 424, 63, () => races(chosen))
+    if (chosen === 9 && r.stars) txt('10 / 10   •   Circuito completo', left + 335, 296, 24, gold)
+  }
+  rect(side, 173, 424, 405, '#0b2c43f5')
+  txt(levelNo(chosen) + '   /   ' + c.name, side + 22, 205, 24, white)
+  txt(
+    c.gates.length + ' AROS    •    ' + (c.length / 1000).toFixed(1).replace('.', ',') + ' KM',
+    side + 22,
+    238,
+    16,
+    cyan,
+  )
+  const x = side + 302,
+    y = 332
+  ring(x, y, 83, '#29526a', 2)
+  line(x - 83, y, x + 83, y, '#1a415a')
+  line(x, y - 83, x, y + 83, '#1a415a')
+  let a = x,
+    b = y + 74
+  for (const gate of c.gates) {
+    const u = x + gate.x * 0.023,
+      v = y + gate.z * 0.023
+    line(a, b, u, v, cyan, 2.5)
+    a = u
+    b = v
+  }
+  ring(x, y + 74, 4, gold, 4)
+  ring(a, b, 4, '#63ffc8', 4)
+  c.targets.forEach((t, k) => {
+    rating(side + 31, 286 + k * 44, 3 - k, 10)
+    txt(clockText(t), side + 108, 286 + k * 44, 20, white)
+  })
+  txt(
+    'Recorde   ' + (best ? clockText(best.time) + '   /   ' + best.points + ' pts' : '—'),
+    side + 22,
+    445,
+    20,
+    gold,
+  )
+  line(side + 22, 469, side + 400, 469, '#28536a')
+  txt('Siga os aros dourados até o verde.', side + 22, 496, 19)
+  txt('100 pts por aro  •  150 pelo centro', side + 22, 527, 18, cyan)
+  txt('Bônus de 10 pts por segundo restante', side + 22, 553, 17, muted)
+}
+function raceHUD(p, inside) {
+  const r = s.trial,
+    gate = r.course.gates[r.index]
+  if (!gate) return
+  const left = r.course.targets[2] - s.time
+  const target = r.course.targets.findIndex((t) => t >= s.time - 1e-7)
+  const v = vec(gate).sub(p).applyQuaternion(rot(p).invert())
+  if (!inside)
+    v.applyQuaternion(camRig.quaternion.clone().invert())
+      .sub(cam.position)
+      .applyQuaternion(cam.quaternion.clone().invert())
+  const scale = inside ? (960 * 1.16) / 1.12 : H / (2 * Math.tan((cam.fov * Math.PI) / 360))
+  let dx = (v.x * scale) / Math.max(1, -v.z),
+    dy = (-v.y * scale) / Math.max(1, -v.z)
+  if (v.z >= 0) {
+    dx = v.x < 0 ? -W : W
+    dy = 0
+  }
+  const m = Math.max(Math.abs(dx) / (X - 80), Math.abs(dy) / (Y - 135), 1)
+  const finish = r.index === r.course.gates.length - 1
+  const color = finish ? '#67ffc3' : gold
+  if (m > 1) {
+    g.save()
+    g.translate(X + dx / m, Y + dy / m)
+    g.rotate(Math.atan2(dy, dx))
+    g.beginPath()
+    g.moveTo(19, 0)
+    g.lineTo(-12, -14)
+    g.lineTo(-5, 0)
+    g.lineTo(-12, 14)
+    g.closePath()
+    g.fillStyle = color
+    g.fill()
+    g.restore()
+  }
+  rect(X - 290, 20, 580, 62, '#041928e8')
+  txt('ARO  ' + (r.index + 1) + ' / ' + r.course.gates.length, X - 270, 40, 19, color)
+  txt(Math.round(dist(gate, p)) + ' m', X - 270, 64, 19, white)
+  txt(clockText(s.time), X, 50, 33, left < 10 ? red : white, 'center')
+  txt(r.points + ' PTS', X + 267, 40, 19, gold, 'right')
+  rating(X + 135, 63, 3 - target, 9)
+  txt(fmt(r.course.targets[target] ?? 0), X + 267, 64, 19, cyan, 'right')
+  rect(X - 290, 82, 580, 4, '#316079')
+  rect(X - 290, 82, (580 * r.index) / r.course.gates.length, 4, color)
+  if (s.time < 1) {
+    txt(s.time < 0 ? Math.ceil(-s.time) : 'VÁ', X, Y - 85, 57, gold, 'center')
+    txt(
+      r.course.name.toUpperCase() + '   /   ' + fmt(r.course.targets[2]) + ' PARA CONCLUIR',
+      X,
+      119,
+      20,
+      white,
+      'center',
+    )
+  }
+  if (s.time - r.last < 0.85) txt(r.bonus === 150 ? 'CENTRO   +150' : '+100', X, 121, 23, cyan, 'center')
+  const y = inside ? 478 : pref.third ? H - 52 : 165
+  rect(X - 147, y - 17, 294, 34, '#031727df')
+  txt(Math.round(p.speed * 3.6) + ' km/h', X - 133, y, 17, white)
+  txt('NITRO', X - 25, y, 15, cyan)
+  rect(X + 38, y - 3, 95, 6, '#476375')
+  rect(X + 38, y - 3, p.nitro * 95, 6, p.turbo ? gold : cyan)
+  ring(X, Y, 4, white, 2)
+}
+
 function menu() {
   buttons = []
   let grad = g.createLinearGradient(0, 0, W, 0)
@@ -705,6 +932,7 @@ function menu() {
   )
   let l = 56,
     r = W - 56
+  if (on('trials') || on('finish')) return courseMenu()
   if (on('home') || on('jets')) {
     for (let i = 0; i < 3; i++) line(l + 9 + i * 11, 48, l + i * 11, 63, gold, 6)
     txt('T W I N   T A I L S', l + 48, 57, 16, white)
@@ -715,6 +943,7 @@ function menu() {
       ;[
         ['Jogar', () => nav('play')],
         ['Multiplayer', () => nav('online')],
+        ['Circuito de aros', () => races()],
         ['Aeronaves', () => nav('jets')],
         ['Treino livre', () => launch(false, true)],
         [
@@ -724,7 +953,7 @@ function menu() {
             nav('options')
           },
         ],
-      ].forEach(([a, f], i) => btn(a, l, 318 + i * 62, 332, 53, f, i === 0))
+      ].forEach(([a, f], i) => btn(a, l, 302 + i * 55, 332, 48, f, i === 0))
       if (immersive || vr) btn(vr ? 'Sair do VR' : 'Entrar em VR', l, 639, 332, 47, enterVR, true, true)
       else txt(mobile ? 'TOQUE    /    GAMEPAD' : 'MOUSE + TECLADO    /    GAMEPAD', l, 662, 16, muted)
     } else {
@@ -753,7 +982,7 @@ function menu() {
     })
     if (!vr) {
       rect(r - 177, 35, 177, 35, '#071c2ddd')
-      txt('ALFA     /     0.8.1', r - 88, 53, 16, white, 'center')
+      txt('ALFA     /     0.9.0', r - 88, 53, 16, white, 'center')
     }
     return
   }
@@ -843,6 +1072,15 @@ function menu() {
     action('Ajustar assento', 1, () => nav('calibrate'))
     action('Opções', 2, () => nav('options'))
     action('Controles', 3, () => nav('controls'))
+    if (s.trial) {
+      action('Reiniciar no hangar', 4, () => startRace(chosen))
+      action('Percursos', 5, () => races(chosen))
+      info(s.trial.course.name, 0, gold)
+      info(s.trial.index + ' aros   /   ' + s.trial.points + ' pontos', 1)
+      info('Voe pelo centro e ganhe 50 pontos extras.', 3)
+      info('Tempo limite   ' + clockText(s.trial.course.targets[2]), 4, cyan)
+      return
+    }
     action('Sair da partida', 4, leave)
     info(ws ? 'A partida online continua em andamento.' : 'Simulação pausada.', 0, cyan)
     info('Casco  ' + Math.ceil(player().hp) + '     •     Abates  ' + player().kills, 2)
@@ -1247,6 +1485,7 @@ function input(dt) {
           c.roll = clamp((t.x - t.a) / 82)
           c.pitch = clamp((t.y - t.b) / 82)
         } else if (t.k === 'gas') gas = clamp((562 - t.y) / 250, 0, 1)
+        else if (t.k === 'rudder') c.yaw = clamp((t.x - t.a) / 85)
         else if (t.k === 'look') {
           viewYaw = clamp((t.x - t.a) / 160) * 2
           viewPitch = clamp((t.y - t.b) / 170)
@@ -1267,6 +1506,11 @@ function input(dt) {
   }
   c.gas = gas
   if (pref.inv) c.pitch *= -1
+  if (fly() && s.trial) {
+    followTap = false
+    c.fire = c.aim = c.use = c.swap = false
+    return c
+  }
   if (fly() && !replay && !player().dead) {
     const p = player()
     const notice = pilotAssist.update(s, p, c, dt, followTap)
@@ -1354,7 +1598,7 @@ canvas.onpointerdown = (e) => {
   if (!fly()) return
   if (e.pointerType === 'touch') {
     canvas.setPointerCapture(e.pointerId)
-    if (Math.hypot(x - (W - 236), y - 290) < 54) {
+    if (!s.trial && Math.hypot(x - (W - 236), y - 290) < 54) {
       followTap = true
       return
     }
@@ -1365,15 +1609,17 @@ canvas.onpointerdown = (e) => {
           ? 'joy'
           : Math.hypot(x - (W - 96), y - 290) < 62
             ? 'turbo'
-            : x > W - 180 && y > 487
-              ? 'fire'
-              : x > W - 318 && y > 488
-                ? 'aim'
-                : x > W - 165 && y > 350
-                  ? 'use'
-                  : x > W - 319 && y > 350
-                    ? 'swap'
-                    : 'look'
+            : s.trial
+              ? 'rudder'
+              : x > W - 180 && y > 487
+                ? 'fire'
+                : x > W - 318 && y > 488
+                  ? 'aim'
+                  : x > W - 165 && y > 350
+                    ? 'use'
+                    : x > W - 319 && y > 350
+                      ? 'swap'
+                      : 'look'
     touch[e.pointerId] = { k, x, y, a: x, b: y }
   } else {
     if (!document.pointerLockElement) canvas.requestPointerLock?.()?.catch(() => {})
@@ -1467,13 +1713,33 @@ function drawDash(p) {
   rect(0, 0, 960, 248, screen)
   const rx = 480,
     ry = 124
-  const gauges = ['KM/H', 'ALT M', 'CASCO', 'CALOR']
+  const race = s?.trial,
+    secondary = race ? p.nitro : p.heat
+  const gauges = ['KM/H', 'ALT M', race ? 'AROS' : 'CASCO', race ? 'SEG' : 'CALOR']
   for (let i = 0; i < 4; i++) {
     let x = i < 2 ? 17 : 672,
       y = i % 2 ? 122 : 10,
-      v = [p.speed * 3.6, Math.max(0, p.y - ground(p.x, p.z)), p.hp, 100 * p.heat][i],
-      f = clamp(v / [max[j] * 3.6, 1500, hp[j], 100][i], 0, 1)
-    let tint = (i === 3 && f > 0.78) || (i === 2 && f < 0.3) ? red : accent
+      v = [
+        p.speed * 3.6,
+        Math.max(0, p.y - ground(p.x, p.z)),
+        race ? race.index : p.hp,
+        race ? Math.ceil(race.course.targets[2] - Math.max(0, s.time)) : 100 * p.heat,
+      ][i],
+      f = clamp(
+        v /
+          [max[j] * 3.6, 1500, race ? race.course.gates.length : hp[j], race ? race.course.targets[2] : 100][
+            i
+          ],
+        0,
+        1,
+      )
+    let tint = race
+      ? i === 3 && v < 10
+        ? red
+        : accent
+      : (i === 3 && f > 0.78) || (i === 2 && f < 0.3)
+        ? red
+        : accent
     if (j === 2) {
       let side = i < 2 ? 1 : -1,
         dial = x + (i < 2 ? 41 : 222),
@@ -1526,14 +1792,14 @@ function drawDash(p) {
     let x = rx + k * 151
     if (j === 2 || j === 0) {
       ring(x, 121, 28, '#627381', 4)
-      ring(x, 121, 25, accent, 5, 2.35, 2.36 + (k < 0 ? gas : p.heat) * 4.72)
-      let a = 2.35 + (k < 0 ? gas : p.heat) * 4.72
+      ring(x, 121, 25, accent, 5, 2.35, 2.36 + (k < 0 ? gas : secondary) * 4.72)
+      let a = 2.35 + (k < 0 ? gas : secondary) * 4.72
       line(x, 121, x + 20 * Math.cos(a), 121 + 20 * Math.sin(a), white, 4)
     } else
       for (let t = 0; t < 13; t++)
-        rect(x - 10, 190 - t * 12, 20, 8, t < (k < 0 ? gas : p.heat) * 13 ? accent : '#48535d')
-    txt(k < 0 ? 'POT' : 'MG', x, 30, 20, accent, 'center')
-    txt(Math.round((k < 0 ? gas : p.heat) * 100), x, 215, 22, white, 'center')
+        rect(x - 10, 190 - t * 12, 20, 8, t < (k < 0 ? gas : secondary) * 13 ? accent : '#48535d')
+    txt(k < 0 ? 'POT' : race ? 'N2' : 'MG', x, 30, 20, accent, 'center')
+    txt(Math.round((k < 0 ? gas : secondary) * 100), x, 215, 22, white, 'center')
   }
   for (let r of [48, 86, 113]) ring(rx, ry, r, accent + '76', 2)
   for (let t = 0; t < 32; t++) {
@@ -1546,15 +1812,17 @@ function drawDash(p) {
   line(rx, ry - 111, rx, ry + 111, accent + '65')
   txt('▲', rx, ry, 28, white, 'center')
   if (s)
-    for (let a of [...s.planes, ...(s.king < 0 ? [s.crown] : [])]) {
+    for (let a of s.trial
+      ? s.trial.course.gates.slice(s.trial.index, s.trial.index + 3)
+      : [...s.planes, ...(s.king < 0 ? [s.crown] : [])]) {
       if (p.i === a.i || a.out || a.dead) continue
       let v = vec(a)
         .sub(p)
         .applyAxisAngle(new V(0, 1, 0), -p.yaw)
       v.y = 0
       v.multiplyScalar(0.052).clampLength(0, 107)
-      let k = a.i === s.king || a.i === undefined
-      ring(rx + v.x, ry + v.z, k ? 10 : 6, k ? gold : red, 6)
+      let k = s.trial ? a === s.trial.course.gates[s.trial.index] : a.i === s.king || a.i === undefined
+      ring(rx + v.x, ry + v.z, k ? 10 : 6, k ? gold : s.trial ? cyan : red, 6)
     }
 
   dash.tex.needsUpdate = true
@@ -1563,6 +1831,7 @@ function missileKey() {
   return vr ? (pref.left ? 'GAT. DIR.' : 'GAT. ESQ.') : mobile && !pad ? 'SEGURE' : pad ? 'LT' : 'MOUSE DIR.'
 }
 function combat(p, inside) {
+  if (s.trial) return raceHUD(p, inside)
   let own = s.king === me,
     goal = s.planes[s.king] || s.crown,
     d = dist(goal, p)
@@ -1783,6 +2052,7 @@ function overlay() {
     rect(37, 312, 34, 250, '#041323a1')
     rect(42, 562 - 250 * gas, 24, gas * 250, cyan)
     txt('POT', 54, 288, 17, white, 'center')
+    if (s.trial) txt('‹   LEME   ›', W - 137, 533, 21, white, 'center')
     for (let [n, x, y, r] of [
       [pilotAssist.id >= 0 ? 'SOLTAR' : 'SEGUIR', W - 236, 290, 48],
       ['TURBO', W - 96, 290, 50],
@@ -1791,6 +2061,7 @@ function overlay() {
       ['ITEM', W - 94, 415, 52],
       ['TROCAR', W - 236, 415, 47],
     ]) {
+      if (s.trial && n !== 'TURBO') continue
       let down = Object.values(touch).some(
         (t) => t.k === { TURBO: 'turbo', FOGO: 'fire', ITEM: 'use', MÍSSIL: 'aim', TROCAR: 'swap' }[n],
       )
@@ -1986,7 +2257,14 @@ function frame() {
     if (!ws) {
       acc += dt
       while (acc >= 1 / 60) {
-        step(s, [c])
+        if (s.trial) {
+          const i = s.trial.index
+          raceStep(s, c)
+          if (s.trial.index !== i) {
+            fx(680, s.trial.bonus === 150 ? 1450 : 950, 0.16, 0.17)
+            if (vr) for (const h of hands) pulse(h)
+          }
+        } else step(s, [c])
         acc -= 1 / 60
       }
     } else {
@@ -2004,7 +2282,12 @@ function frame() {
     }
     readyTone = p.lock >= 1
     history(p)
-    if (s.win >= 0) {
+    if (s.trial?.done) {
+      finishRace(s.trial)
+      replay = null
+      isMenu = true
+      playing = false
+    } else if (s.win >= 0) {
       nav('score')
       replay = null
       isMenu = true
@@ -2095,8 +2378,9 @@ function frame() {
     for (let a of actors) a.root.visible = false
     for (let a of ribbons) a.line.visible = false
   }
-  emblem.visible = !!showWorld && !rep && (s.king !== me || !inside)
-  beam.visible = !!showWorld && !rep && s.king < 0
+  drawRings(showWorld && s.trial, tm)
+  emblem.visible = !!showWorld && !s.trial && !rep && (s.king !== me || !inside)
+  beam.visible = !!showWorld && !s.trial && !rep && s.king < 0
   if (emblem.visible) {
     let q = s.planes[s.king] || s.crown
     emblem.position.copy(q)
@@ -2107,7 +2391,7 @@ function frame() {
     beam.position.y += 325
   }
   supply.forEach((a, i) => {
-    a.visible = !!showWorld && !s.boxes[i].cd
+    a.visible = !!showWorld && !s.trial && !s.boxes[i].cd
     if (a.visible) {
       a.position.copy(s.boxes[i])
       a.rotation.y = tm
@@ -2174,7 +2458,7 @@ function frame() {
       false,
       true,
     )
-    txt('Decolagem em ' + Math.ceil(p.dead) + ' s', X, 684, 21, white, 'center')
+    txt((s.trial ? 'Resultado em ' : 'Decolagem em ') + Math.ceil(p.dead) + ' s', X, 684, 21, white, 'center')
   } else if (!vr) {
     combat(p, false)
     overlay()

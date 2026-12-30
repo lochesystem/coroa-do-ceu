@@ -1,9 +1,21 @@
 # Coroa do Céu • Twin Tails
-### Alfa 0.8.1
+### Alfa 0.9.0
 
-[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.8.1) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
+[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.9.0) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
 
 Dispute uma única coroa na Baía da Coroa. Decole, atravesse o marcador dourado e sobreviva por cinco minutos. O piloto que acertar o tiro fatal fica com a coroa. O tempo reinicia a cada transferência, exceto quando a sala escolhe **Tempo herdado**. Em caso de colisão fatal a coroa fica livre. Quem cai vê a cena por fora e volta à garagem em cinco segundos.
+
+## Circuito de aros • 0.9.0
+
+No menu inicial, abra **Circuito de aros**, escolha a aeronave e toque em **Decolar**. Os dez percursos solo partem do hangar após três segundos de contagem. O mapa mostra a rota e os três tempos de classificação. Uma estrela libera o percurso seguinte. Os melhores tempos, pontuações e estrelas ficam salvos no navegador deste dispositivo.
+
+O aro dourado é o alvo atual. Os azuis antecipam a rota e o verde marca a chegada. Se perder um aro, siga a seta para voltar. Cada passagem vale 100 pontos, ou 150 se passar pelos 35% centrais do raio. A chegada rende mais 10 pontos por segundo restante até o limite de uma estrela. O tempo determina as estrelas. Um impacto encerra a tentativa após o replay. No menu de pausa, é possível recomeçar no hangar.
+
+Use o manche e a manete no Quest, os analógicos no GameSir ou as setas e A/D no PC. No celular sem controle, arraste na metade direita para usar o leme. O turbo continua disponível. As armas ficam desativadas.
+
+![Circuito de aros na Baía da Coroa](docs/circuito.jpg)
+
+Execute `node trials-test.mjs` para validar os dez trajetos com as quatro aeronaves, as metas de tempo, as colisões e a pontuação.
 
 ## Suavização do multiplayer • 0.8.1
 
