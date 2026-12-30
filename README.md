@@ -1,9 +1,19 @@
 # Coroa do Céu • Twin Tails
-### Alfa 0.13.0
+### Alfa 0.14.0
 
-[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.13.0) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
+[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.14.0) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
 
 Dispute uma única coroa na Baía da Coroa. Decole, atravesse o marcador dourado e sobreviva por cinco minutos. O piloto que acertar o tiro fatal fica com a coroa. O tempo reinicia a cada transferência, exceto quando a sala escolhe **Tempo herdado**. Em caso de colisão fatal a coroa fica livre. Quem cai vê a cena por fora e volta à garagem em cinco segundos.
+
+## Oficinas • 0.14.0
+
+[As quatro oficinas](docs/oficinas-0140.jpg) · [Antes e depois](docs/hangar-0140.jpg) · [Equipe de pista em movimento](docs/equipe-0140.mp4)
+
+Em **Aeronaves**, troque de avião para ver as cores, os emblemas e o equipamento da oficina. Andorinha usa azul, Falcão vermelho, Condor amarelo e Arraia turquesa. Na saída, acompanhe os bastões dos sinalizadores. Eles passam do vermelho ao verde quando a pista é liberada.
+
+O piso, as paredes e o portão têm texturas de uso e acabamento metálico. Luminárias, reflexos e sombras de contato dão profundidade à oficina. Só a base mais próxima exibe a equipe e o equipamento detalhado. Os mecânicos são decorativos e não alteram as colisões. O vídeo usa uma câmera de demonstração próxima à equipe.
+
+Para reconstruir as peças no Blender, execute `blender -b -t 2 -P tools/workshop.py` na raiz. Para testar as oficinas, execute `node workshop-test.mjs`.
 
 ## Replay compartilhável • 0.13.0
 

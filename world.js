@@ -6,7 +6,7 @@ export async function loadBay(loader) {
   const kit = {}
   const clouds = new T.TextureLoader().loadAsync('assets/bay/Cumulus.webp?v=060')
   await Promise.all(
-    ['Baia', 'Ponte', 'Mata', 'Base', 'Cidade', 'Relevo'].map(async (name) => {
+    ['Baia', 'Ponte', 'Mata', 'Base', 'Workshop', 'Cidade', 'Relevo'].map(async (name) => {
       const response = await fetch('assets/bay/' + name + '.bin?v=060')
       if (!response.ok) throw Error('Baía / ' + name + ' ' + response.status)
       const buf = new Uint8Array(await response.arrayBuffer())

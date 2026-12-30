@@ -1,3 +1,4 @@
+import { workshop } from './workshop.js'
 import { studio } from './clip.js'
 import { flightTape } from './flight-tape.js'
 import { finishFleet } from './finishes.js'
@@ -160,7 +161,7 @@ const saveSize = () => {
 }
 saveSize()
 addEventListener('resize', saveSize)
-let sky, door
+let sky, service
 const base = group(scene),
   showcase = group(scene),
   cabin = group(rig),
@@ -470,8 +471,7 @@ async function boot() {
   drawShots = ordnance(scene, missile.scene, bloom)
   sky = world(scene, assets)
   drawView = cinema(R, scene, cam)
-  door = assets.Door
-  scene.add(door)
+  service = workshop(scene, assets)
   model = all.slice(0, 4)
   cab = all.slice(4)
   all.forEach((root, i) => finishFleet(root, i >= 4))
@@ -1179,7 +1179,7 @@ function menu() {
     })
     if (!vr) {
       rect(r - 177, 35, 177, 35, '#071c2ddd')
-      txt('ALFA     /     0.13.0', r - 88, 53, 16, white, 'center')
+      txt('ALFA     /     0.14.0', r - 88, 53, 16, white, 'center')
     }
     return
   }
@@ -2545,14 +2545,10 @@ function frame() {
   let here = active ? p : { ...pilot(0, pref.j, 'Teste'), gas: 0 }
   showcase.visible = !active && !cal && !on('arenas')
   cabin.visible = !!inside
-  door.visible = !!(active && s.time < 0.75)
-  if (door.visible) {
-    let a = spawn(me)
-    door.position
-      .copy(a)
-      .add(new V(0, 11 + clamp(s.time, 0, 1) * 45, -36).applyAxisAngle(new V(0, 1, 0), a.yaw))
-    door.rotation.y = a.yaw
-  }
+  const display = on('jets')
+  // The local shutter reopens on respawn. Other pilots retain an unobstructed runway.
+  const launchTime = active && !rep && !film && here.deaths ? here.age : s?.time
+  const opening = display || (!active && cal) ? 0 : active && !rep ? clamp(launchTime / 0.83, 0, 1) : 1
   camRig.position.set(0, 0, 0)
   camRig.rotation.set(0, 0, 0)
   if (!vr) {
@@ -2561,7 +2557,13 @@ function frame() {
   }
   let occluded = false
   studioLight.intensity = showcase.visible ? 440 : 0
-  if (on('arenas')) {
+  if (display) {
+    rig.position.set(0, 125.55, 3214)
+    rig.rotation.set(vr ? 0 : -0.12, 0, 0)
+    showcase.position.set(vr ? 3.4 : 4.45, 123.45, 3200)
+    showcase.scale.setScalar([1, 0.874, 0.875, 0.91][pref.j])
+    showcase.rotation.set(-0.06, 2.21 + preview + 0.11 * Math.sin(tm * 0.33), 0.035, 'YXZ')
+  } else if (on('arenas')) {
     rig.position.set(50, 990, 3100)
     rig.rotation.set(vr ? 0 : -0.23, 0, 0)
   } else if (showcase.visible) {
@@ -2648,6 +2650,8 @@ function frame() {
     }
   })
   const eye = rep ? replayCam.position : cam.getWorldPosition(new V())
+  const close = service(eye, data?.planes, me, here.j, active ? shipTime : tm, opening, display, showcase)
+  if (!showcase.visible) studioLight.intensity = close * 188
   const fleet = rep ? data.fleet || traffic : traffic
   const seaTime = rep ? data.time : shipTime
   sky(tm, rig.position, data ? data.planes : null, fleet, seaTime, arena)

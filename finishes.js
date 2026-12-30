@@ -3,7 +3,7 @@ import * as T from 'three'
 // One repeating swatch per surface, shared across the fleet. Linear reflectance
 // and normal maps are generated once, never during a flight.
 const cache = new Map()
-function swatch(kind) {
+export function swatch(kind) {
   if (cache.has(kind)) return cache.get(kind)
   const N = 256,
     heights = new Float32Array(N * N),
