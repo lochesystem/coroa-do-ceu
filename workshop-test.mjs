@@ -66,3 +66,21 @@ for (let id = 0; id < 8; id++) {
 assert.equal(update(new T.Vector3(0, 300, 0), null, 0, 0, 0, 0, false), 0)
 assert.equal(group.visible, false)
 console.log('8 hangars, 4 liveries, crew motion, centre clearance and distance culling OK')
+
+const { cargo } = await import('./service-art.js')
+const supply = cargo()
+for (const name of ['Cart', 'Gantry', 'Vest', 'Sleeve', 'Thigh', 'Boot', 'Glove', 'Helmet', 'Supply']) {
+  const obj = name === 'Supply' ? supply : assets[name]
+  const { uv, position } = obj.geometry.attributes
+  assert.equal(obj.material.map, supply.material.map)
+  assert.equal(uv.count, position.count)
+  assert.ok(uv.array.every((x) => x > 0 && x < 1))
+  for (let i = 0; i < obj.geometry.index.count; i += 3) {
+    const tile = (j) => {
+      const v = obj.geometry.index.getX(i + j)
+      return Math.floor(uv.getX(v) * 4) + 4 * Math.floor(uv.getY(v) * 2)
+    }
+    assert.ok(tile(0) === tile(1) && tile(0) === tile(2), name + ' crosses atlas tiles')
+  }
+}
+console.log('Shared crew and crate textures, UV limits and triangle seams OK')

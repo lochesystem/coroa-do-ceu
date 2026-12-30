@@ -1,3 +1,4 @@
+import { dress } from './service-art.js'
 import { landscape } from './landscape.js'
 import { cumulus } from './atmosphere.js'
 import { ocean } from './ocean.js'
@@ -108,6 +109,7 @@ export function mesh(g, geo, c, x = 0, y = 0, z = 0, X = 1, Y = X, Z = X) {
   return m
 }
 export function world(scene, assets) {
+  dress(assets.Hangar)
   const sun = new T.DirectionalLight(0xffd89e, 3.2)
   sun.name = 'Sun'
   sun.position.set(320, 230, -890).multiplyScalar(5)

@@ -1,3 +1,4 @@
+import { cargo } from './service-art.js'
 import { workshop } from './workshop.js'
 import { studio } from './clip.js'
 import { flightTape } from './flight-tape.js'
@@ -259,12 +260,13 @@ const emblem = crown(scene),
     new T.CylinderGeometry(2, 12, 650, 10),
     new T.MeshBasicMaterial({ color: 0xffd039, transparent: true, opacity: 0.32, depthWrite: false }),
   )
-const plumes = [],
+const supplyKit = cargo(),
+  plumes = [],
   hues = [0xff7143, 0x4bedff, 0xffde47, 0x7aff92, 0xbb85ff]
 for (let i = 0; i < 16; i++) {
   let a = group(scene),
     c = hues[i % 5]
-  mesh(a, box, 0x132638, 0, 0, 0, 19, 19, 19)
+  mesh(a, supplyKit.geometry, supplyKit.material, 0, 0, 0, 19, 19, 19)
   a.add(
     new T.LineSegments(
       new T.EdgesGeometry(new T.BoxGeometry(21, 21, 21)),

@@ -1,9 +1,15 @@
 # Coroa do Céu • Twin Tails
-### Alfa 0.14.0
+### Alfa 0.14.1
 
-[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.14.0) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
+[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.14.1) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
 
 Dispute uma única coroa na Baía da Coroa. Decole, atravesse o marcador dourado e sobreviva por cinco minutos. O piloto que acertar o tiro fatal fica com a coroa. O tempo reinicia a cada transferência, exceto quando a sala escolhe **Tempo herdado**. Em caso de colisão fatal a coroa fica livre. Quem cai vê a cena por fora e volta à garagem em cinco segundos.
+
+## Texturas de manutenção • 0.14.1
+
+[Uniformes](docs/equipe-0141.jpg) · [Caixas de ferramentas](docs/caixa-0141.jpg)
+
+Equipe, caixas e suprimentos compartilham uma textura gerada na abertura do jogo. As cores de cada item e os sinais de decolagem foram preservados.
 
 ## Oficinas • 0.14.0
 

@@ -1,3 +1,4 @@
+import { dress } from './service-art.js'
 import * as T from 'three'
 import { paintBay, liveries } from './hangar-art.js'
 import { swatch } from './finishes.js'
@@ -56,6 +57,8 @@ function panels(parent) {
 }
 // At most one detailed hangar is resident. Static offshore silhouettes remain visible at range.
 export function workshop(scene, assets) {
+  for (const part of ['Cart', 'Gantry', 'Vest', 'Sleeve', 'Thigh', 'Boot', 'Glove', 'Helmet'])
+    dress(assets[part])
   const root = new T.Group()
   scene.add(root)
   const { paint, shutter } = panels(root)
