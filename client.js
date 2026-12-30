@@ -1,3 +1,4 @@
+import { distantHull, supplyMarks } from './flight-detail.js'
 import { teamInk, teamNames, rank, range, ruleName, allied, alive, watching, prepare } from './battle.js'
 import { squadShells } from './shells.js'
 import { freePalm, flightGlove, leverShade, cabinShadows } from './pilot.js'
@@ -90,6 +91,7 @@ let pref = {
   third: false,
   tap: false,
   gasAuto: true,
+  veteran: false,
   scale: 1,
   seat: [{}, {}, {}, {}],
   ...JSON.parse(localStorage.getItem(storage) || '{}'),
@@ -277,6 +279,8 @@ const emblem = crown(scene),
     new T.MeshBasicMaterial({ color: 0xffd039, transparent: true, opacity: 0.32, depthWrite: false }),
   )
 const supplyKit = cargo(),
+  marks = supplyMarks(),
+  distant = [],
   plumes = [],
   hues = [0xff7143, 0x4bedff, 0xffde47, 0x7aff92, 0xbb85ff]
 for (let i = 0; i < 16; i++) {
@@ -289,13 +293,7 @@ for (let i = 0; i < 16; i++) {
       new T.LineBasicMaterial({ color: c }),
     ),
   )
-  for (let k = 0; k < 4; k++) {
-    let g = group(a)
-    g.rotation.y = (k * Math.PI) / 2
-    mesh(g, box, lit(c), 0, 0, 9.7, 12, 3, 1)
-    mesh(g, box, lit(c), 0, 0, 9.7, 3, 12, 1)
-  }
-  mesh(a, new T.TorusGeometry(27, 1.05, 5, 40), lit(c)).rotation.x = 1.57
+  mesh(a, marks, lit(c))
   supply.push(a)
 }
 for (let i = 0; i < 8; i++) {
@@ -329,6 +327,9 @@ function equip(i, j) {
   let a = actors[i]
   if (j === a.j) return
   a.j = j
+  if (a.far) a.far.removeFromParent()
+  a.far = distant[j].clone()
+  a.root.add(a.far)
   a.hull.clear()
   a.fire.clear()
   a.controls = actuators(j)
@@ -494,6 +495,7 @@ async function boot() {
   drawView = cinema(R, scene, cam)
   service = workshop(scene, assets)
   model = all.slice(0, 4)
+  distant.push(...model.map(distantHull))
   cab = all.slice(4)
   all.forEach((root, i) => finishFleet(root, i >= 4))
   for (let i = 0; i < 4; i++) {
@@ -609,6 +611,7 @@ function launch(online = false, training = false, course = null) {
   if (!online) {
     s = create(shared, training || course != null, course == null, course == null ? pref.arena : raceArena)
     me = 0
+    s.veteran = !!pref.veteran
     s.planes[0] = pilot(0, pref.j, pilotName || 'Você')
     if (!training && course == null) prepare(s, mode)
     if (course != null) {
@@ -661,6 +664,7 @@ function join(id, session) {
         shared,
         mode,
         battle: 1,
+        veteran: !!pref.veteran,
         arena: pref.arena,
         name: pilotName,
       }),
@@ -1265,7 +1269,7 @@ function menu() {
     })
     if (!vr) {
       rect(r - 177, 35, 177, 35, '#071c2ddd')
-      txt('ALFA     /     0.20.0', r - 88, 53, 16, white, 'center')
+      txt('ALFA     /     0.20.1', r - 88, 53, 16, white, 'center')
     }
     return
   }
@@ -1291,6 +1295,19 @@ function menu() {
   const current = mode === 'last' ? 2 : mode === 'squad' ? 3 : shared ? 1 : 0
   if (on('play')) {
     action('Decolar', 0, () => launch(), true)
+    btn(
+      'Bots    /    ' + (pref.veteran ? 'Veterano' : 'Casual'),
+      530,
+      586,
+      345,
+      52,
+      () => {
+        pref.veteran = !pref.veteran
+        save()
+      },
+      false,
+      true,
+    )
     for (const [i, name] of [
       'Coroa • 5 min seguidos',
       'Coroa • Tempo herdado',
@@ -1333,7 +1350,14 @@ function menu() {
       code.length === 4 ? join(code) : show('Digite os quatro caracteres'),
     )
     action('Modo  /  ' + rule(), 2, () => selectMode((current + 1) % 4))
-    action('Bots    ' + (bots ? 'Sim' : 'Não'), 3, () => (bots = !bots))
+    action('Bots    /    ' + (bots ? (pref.veteran ? 'Veterano' : 'Casual') : 'Não'), 3, () => {
+      if (!bots) {
+        bots = true
+        pref.veteran = false
+      } else if (!pref.veteran) pref.veteran = true
+      else bots = false
+      save()
+    })
     action('Piloto    ' + (pilotName || 'Automático'), 4, () => {
       if (!vr) {
         pilotName = (prompt('Nome do piloto', pilotName) ?? pilotName).slice(0, 14)
@@ -1372,7 +1396,14 @@ function menu() {
         .then(() => show('Convite copiado'))
         .catch(() => show(room.code)),
     )
-    info(ruleName(room) + (room.bots ? '  •  Com bots' : '  •  Só jogadores'), 0, cyan)
+    info(
+      ruleName(room) +
+        (room.bots ? '  •  Bots ' + (room.veteran ? 'Veterano' : 'Casual') : '  •  Só jogadores'),
+      0,
+      cyan,
+    )
+    if (room.mode === 'squad' && room.myTeam != null)
+      txt('SEU TIME  /  ' + teamNames[room.myTeam].toUpperCase(), l, 512, 25, teamInk[room.myTeam])
     txt('ARENA', l, 401, 17, cyan)
     txt(arenaNames[arenaId(room.arena)], l, 439, 29, gold)
     room.players.forEach((n, i) =>
@@ -1399,6 +1430,7 @@ function menu() {
     }
     action('Sair da partida', 4, leave)
     info(ws ? 'A partida online continua em andamento.' : 'Simulação pausada.', 0, cyan)
+    if (s.mode === 'squad') info('Seu time  /  ' + teamNames[s.teams[me]], 4, teamInk[s.teams[me]])
     info('Casco  ' + Math.ceil(player().hp) + '     •     Abates  ' + player().kills, 2)
   }
   if (on('options')) {
@@ -2135,6 +2167,7 @@ function calibrate() {
 function fmt(n) {
   return Math.floor(Math.ceil(n) / 60) + ':' + String(Math.ceil(n) % 60).padStart(2, '0')
 }
+let nextDash = 0
 function drawDash(p) {
   g = dash.x
   let j = p.j,
@@ -2266,6 +2299,30 @@ function drawDash(p) {
 function missileKey() {
   return vr ? (pref.left ? 'GAT. DIR.' : 'GAT. ESQ.') : mobile && !pad ? 'SEGURE' : pad ? 'LT' : 'MOUSE DIR.'
 }
+const sightCache = Array.from({ length: 8 }, () => ({ until: 0 }))
+function visualCloud(p, a, t, arena) {
+  const entry = sightCache[a.i]
+  if (!entry) return obscured(p, a, t, arena)
+  if (
+    entry.until <= tm ||
+    entry.arena !== arena ||
+    Math.abs(t - entry.time) > 0.15 ||
+    Math.abs(p.x - entry.x) + Math.abs(p.z - entry.z) + Math.abs(p.y - entry.y) > 32 ||
+    Math.abs(a.x - entry.ax) + Math.abs(a.y - entry.ay) + Math.abs(a.z - entry.az) > 32
+  ) {
+    entry.arena = arena
+    entry.time = t
+    entry.until = tm + 0.064
+    entry.x = p.x
+    entry.y = p.y
+    entry.z = p.z
+    entry.ax = a.x
+    entry.ay = a.y
+    entry.az = a.z
+    entry.value = obscured(p, a, t, arena)
+  }
+  return entry.value
+}
 function combat(p, inside) {
   if (s.trial) return raceHUD(p, inside)
   let own = s.king === me,
@@ -2341,11 +2398,15 @@ function combat(p, inside) {
     const team = s.teams[me]
     for (const [slot, t] of [team, 1 - team].entries()) {
       const x = X - 175 + slot * 121
-      txt(teamNames[t].toUpperCase() + '  ' + s.points[t], x, 40, 17, teamInk[t])
+      if (!slot) rect(x - 7, 22, 115, 48, teamInk[t])
+      const inkTeam = slot ? teamInk[t] : ink
+      txt(slot ? 'RIVAL' : 'SEU TIME', x, 32, 13, inkTeam)
+      txt(teamNames[t].toUpperCase(), x, 49, 16, inkTeam)
+      txt(s.points[t], x + 100, 43, 19, inkTeam, 'right')
       let index = 0
       for (const q of s.planes)
         if (s.teams[q.i] === t) {
-          rect(x + index * 22, 58, 18, 4, alive(q) ? teamInk[t] : '#546271')
+          rect(x + index * 25, 61, 21, 4, alive(q) ? inkTeam : slot ? '#546271' : '#ffffff55')
           index++
         }
     }
@@ -2356,7 +2417,7 @@ function combat(p, inside) {
   txt(fmt(s.left), X + 167, 47, 30, white, 'right')
   const tracked = s.planes[pilotAssist.id]
   let marker = (a, k, label) => {
-    if (!k && a.j != null && obscured(p, a, s.time, s.arena)) return
+    if (!k && a.j != null && visualCloud(p, a, s.time, s.arena)) return
     let v = vec(a).sub(p).applyQuaternion(rot(p).invert())
     if (!inside)
       v.applyQuaternion(camRig.quaternion.clone().invert())
@@ -2450,7 +2511,7 @@ function combat(p, inside) {
             best = dot
           }
         }
-    if (target && !obscured(p, target, s.time, s.arena)) {
+    if (target && !visualCloud(p, target, s.time, s.arena)) {
       let future = vec(target)
         .sub(p)
         .addScaledVector(groundVelocity(target), dist(target, p) / 900)
@@ -2532,6 +2593,11 @@ function combat(p, inside) {
   txt(p.turbo ? 'TURBO' : p.exhausted ? 'SOLTE' : 'NITRO', bx, by, 17, tint)
   rect(bx + 72, by - 4, 143, 8, '#375267')
   rect(bx + 72, by - 4, 143 * fuel, 8, tint)
+  if (s.mode === 'squad' && (s.time < 1 || p.age < 2.5)) {
+    const team = s.teams[me]
+    rect(X - 194, Y - 168, 388, 48, teamInk[team])
+    txt('VOCÊ É DO TIME ' + teamNames[team].toUpperCase(), X, Y - 144, 23, ink, 'center')
+  }
   if (s.time < 1) {
     txt(s.time < 0 ? Math.ceil(-s.time) : 'VÁ', X, Y - 90, 62, gold, 'center')
   }
@@ -2746,18 +2812,19 @@ function watchHUD(p) {
   rect(X - 281, 23, 4, 65, color)
   txt(
     squad
-      ? teamNames[s.teams[me]].toUpperCase() +
+      ? 'SEU TIME • ' +
+          teamNames[s.teams[me]].toUpperCase() +
           '   /   ' +
           s.points[s.teams[me]] +
           ' × ' +
           s.points[1 - s.teams[me]]
       : s.planes.filter(alive).length + ' NO AR',
-    X - 255,
+    X - 265,
     55,
-    22,
+    16,
     color,
   )
-  txt(squad ? 'RETORNO EM ' + Math.ceil(p.dead) + ' s' : 'ELIMINADO', X + 47, 55, 21, white, 'center')
+  txt(squad ? 'RETORNO EM ' + Math.ceil(p.dead) + ' s' : 'ELIMINADO', X + 66, 55, 19, white, 'center')
   txt(fmt(s.left), X + 255, 55, 23, white, 'right')
   rect(X - 155, 585, 310, 68, '#031728ed')
   txt(target?.name ?? 'Aguardando', X, 607, 22, color, 'center')
@@ -2807,14 +2874,17 @@ function playback() {
   replayCam.lookAt(vec(v).add(new V(0, v.dead ? Math.min(7, (elapsed - 2.65) * 5) : 0, 0)))
   return { ...a, planes, fleet, time: stamp }
 }
-function renderActors(data, t, hide, cmd, flightTime) {
+function renderActors(data, t, hide, cmd, flightTime, eye) {
   for (let p of data.planes) {
     let a = actors[p.i]
     equip(p.i, p.j)
     a.root.position.copy(p)
     a.root.quaternion.copy(rot(p))
     a.root.visible = !(p.dead || p.out || (hide && p.i === me))
-    if (!p.dead && !p.out) {
+    const far = p.i !== me && eye.distanceToSquared(a.root.position) > (a.far.visible ? 345 ** 2 : 390 ** 2)
+    a.far.visible = far
+    a.hull.visible = a.fire.visible = !far
+    if (!far && !p.dead && !p.out) {
       const local = p.i === me
       const controls = a.controls(a.root.quaternion, p.speed, flightTime, local ? cmd : null)
       pose(a.hull.children[0], controls)
@@ -2823,7 +2893,8 @@ function renderActors(data, t, hide, cmd, flightTime) {
     a.shield.visible = p.shield > 0 || p.protect
     let burning = !!(p.boost || p.turbo)
     a.mist.visible = burning && p.speed > 281 && p.speed < 360
-    for (let engine of a.fire.children) engine.userData.thrust(tm + p.i, p.speed, burning)
+    if (!far && a.root.visible)
+      for (let engine of a.fire.children) engine.userData.thrust(tm + p.i, p.speed, burning)
     for (let k = 0; k < 2; k++) {
       let { arr, line } = ribbons[p.i * 2 + k],
         v = new V(...airframes[p.j].tip)
@@ -3002,9 +3073,13 @@ function frame() {
     seat()
     stick.rotation.set((c.pitch || 0) * 0.46, 0, -(c.roll || 0) * 0.46)
     throttle.position.z += 0.117 - gas * 0.234
-    drawDash(here)
+    if (!vr || !playing || tm >= nextDash) {
+      drawDash(here)
+      nextDash = tm + 1 / 36
+    }
+    glass.m.visible = !!((vr && playing && !replay) || (film && !film.ended) || cal)
     g = glass.x
-    g.clearRect(0, 0, 960, 600)
+    if (glass.m.visible) g.clearRect(0, 0, 960, 600)
     if ((vr && playing && !replay) || (film && !film.ended)) {
       W = 960
       H = 600
@@ -3015,7 +3090,7 @@ function frame() {
       ring(480, 300, 18, cyan)
       txt('POSIÇÃO NEUTRA', 480, 244, 18, cyan, 'center')
     }
-    glass.tex.needsUpdate = true
+    if (glass.m.visible) glass.tex.needsUpdate = true
   }
   let showWorld = !!active && !replay?.skip
   const data = showWorld ? (rep ? (replay.watch ? liveCamera(traffic) : playback()) : s) : null
@@ -3026,6 +3101,7 @@ function frame() {
       inside || occluded || (film?.ended && s.trial.done === 'Impacto'),
       rep ? null : c,
       rep ? data.time : shipTime,
+      rep ? replayCam.position : rig.position,
     )
     if (rep && !vr) {
       rig.position.copy(replayCam.position)
@@ -3064,7 +3140,7 @@ function frame() {
     ui.m.position.set(0, 0, -1.64)
     if (docked) ui.m.position.set(-0.92, -0.07, -1.64).add(new V(0.76, 0, 0).applyQuaternion(ui.m.quaternion))
   }
-  drawShells(showWorld ? s : null, me, rep ? replayCam.position : rig.position, obscured)
+  drawShells(showWorld ? s : null, me, rep ? replayCam.position : rig.position, visualCloud)
   const eye = rep ? replayCam.position : cam.getWorldPosition(new V())
   const close = service(eye, data?.planes, me, here.j, active ? shipTime : tm, opening, display, showcase)
   if (!showcase.visible) studioLight.intensity = close * 188
@@ -3083,7 +3159,13 @@ function frame() {
   )
   monitor.visible = false
   ui.m.visible = false
-  if (rep && vr) {
+  if (
+    rep &&
+    vr &&
+    (!replay.watch || !replay.nextFeed || tm >= replay.nextFeed || replay.lastId !== replay.id)
+  ) {
+    replay.nextFeed = tm + 1 / 30
+    replay.lastId = replay.id
     const previousTarget = R.getRenderTarget()
     try {
       R.xr.enabled = false
@@ -3095,8 +3177,8 @@ function frame() {
       R.xr.enabled = true
       sky(tm, rig.position, undefined, fleet, seaTime, arena, data?.radius)
     }
-    monitor.visible = true
   }
+  monitor.visible = !!(rep && vr)
   g = vr ? ui.x : ctx
   W = vr ? 1280 : canvas.width
   H = 720

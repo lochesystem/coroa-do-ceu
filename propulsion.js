@@ -48,7 +48,8 @@ export function nozzle(engine, bloom, j) {
   )
   jet.material.forceSinglePass = true
   jet.scale.set(radius, radius, 1)
-  jet.frustumCulled = false
+  // Shader displaces vertices within the local cylinder plus a small rim.
+  plume.boundingSphere ??= new T.Sphere(new T.Vector3(0,0,0.5),1.3)
   engine.add(jet, glow, core)
   engine.userData.thrust = (t, speed, burning) => {
     const power = Math.min(1, speed / 205)

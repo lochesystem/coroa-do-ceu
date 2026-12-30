@@ -1,9 +1,17 @@
 # Coroa do Céu • Twin Tails
-### Alfa 0.20.0
+### Alfa 0.20.1
 
-[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.20.0) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
+[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.20.1) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
 
 Dispute uma única coroa na Baía da Coroa. Decole, atravesse o marcador dourado e sobreviva por cinco minutos. O piloto que acertar o tiro fatal fica com a coroa. O tempo reinicia a cada transferência, exceto quando a sala escolhe **Tempo herdado**. Em caso de colisão fatal a coroa fica livre. Quem cai vê a cena por fora e volta à garagem em cinco segundos.
+
+## Equipes, bots e desempenho • 0.20.1
+
+Em Jogar, escolha Casual (padrão) ou Veterano. Em Multiplayer, quem cria a sala pode alternar entre as duas dificuldades ou desligar os bots. No Casual os bots demoram a reagir a pilotos humanos, antecipam menos o movimento, encurtam as rajadas e só disparam a metralhadora contra eles abaixo de 650 m. Veterano mantém o comportamento anterior. As armas dos jogadores têm o mesmo dano nos dois níveis.
+
+O placar destaca seu time à esquerda. Confira também o aviso na sala, na saída do hangar e na pausa. As aeronaves distantes usam uma malha compartilhada por modelo, com dois limites de distância (simplificação além de 390 m e retorno abaixo de 345 m). O oceano usa uma grade mais leve acima de 420 m e recupera os detalhes abaixo de 350 m. Em VR o painel de instrumentos é atualizado até 36 vezes por segundo e o monitor do espectador até 30 vezes por segundo. A mira e a câmera do piloto seguem o ritmo de renderização.
+
+Rode `node detail-test.mjs` para conferir silhuetas e comparar tiros dos bots numa trajetória controlada. Teste online local com `node battle-room.mjs` e o servidor em execução.
 
 ## Combate • 0.20.0
 

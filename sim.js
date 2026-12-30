@@ -495,7 +495,15 @@ function ai(s, p, fleet) {
   let d = dist(p, b),
     f = dir(p),
     v = vec(b).sub(p)
-  if (!king && b.speed) v.addScaledVector(groundVelocity(b), d / 900)
+  // Casual pilots take time to reacquire humans after a pass. Bot duels
+  // retain their usual pace and weapon damage stays identical for everyone.
+  const casual = !s.veteran && b.bot === false && !king
+  if (casual && (p.focusId !== b.i || p.focusDeaths !== b.deaths)) {
+    p.focusId = b.i
+    p.focusDeaths = b.deaths
+    p.reactAt = s.time + 0.55 + 0.08 * (p.i % 4)
+  } else if (!casual) p.focusId = -1
+  if (!king && b.speed) v.addScaledVector(groundVelocity(b), ((casual ? 0.68 : 1) * d) / 900)
   let e = wrap(Math.atan2(-v.x, -v.z) - p.yaw),
     pitch = Math.atan2(v.y, Math.hypot(v.x, v.z))
   for (let i = 1; i <= 5; i++) {
@@ -507,10 +515,11 @@ function ai(s, p, fleet) {
     !s.training &&
     !king &&
     (s.mode ? b.i != null : s.king >= 0) &&
-    d < 950 &&
-    !obscured(p, b, s.time, s.arena) &&
+    d < (casual ? 650 : 950) &&
+    (!casual || (s.time >= p.reactAt && b.age > 6)) &&
     f.dot(v.normalize()) > 0.982 &&
-    Math.sin(s.time * 3 + p.i * 8) > (s.mode === 'last' ? 0.84 : 0.05)
+    Math.sin(s.time * 3 + p.i * 8) > (s.mode === 'last' ? (casual ? 0.94 : 0.84) : casual ? 0.79 : 0.05) &&
+    !obscured(p, b, s.time, s.arena)
   return {
     gas: king ? 0.98 : 0.84 + 0.15 * Math.cos(p.i * 3),
     pitch: clamp((pitch - p.pitch) * 3),
@@ -518,7 +527,12 @@ function ai(s, p, fleet) {
     yaw: clamp(-e * 2),
     fire,
     use: p.hp < 70 || king,
-    aim: (!s.mode || b.i != null) && p.lock < 1 && d < 830 && f.dot(v.normalize()) > 0.952,
+    aim:
+      (!casual || (b.age > 6 && s.time >= p.reactAt)) &&
+      (!s.mode || b.i != null) &&
+      p.lock < 1 &&
+      d < (casual ? 580 : 830) &&
+      f.dot(v.normalize()) > 0.952,
   }
 }
 export function orient(p, q) {

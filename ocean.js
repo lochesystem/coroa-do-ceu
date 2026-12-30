@@ -248,12 +248,17 @@ void main(){
 }`
 export function ocean(scene, air = {}) {
   // Keep the fine part of the grid under the viewer, shared by both eyes.
-  const grid = new T.PlaneGeometry(2, 2, 192, 192),
-    pos = grid.attributes.position
-  function grow(v) {
-    return v * 242 + v ** 7 * 1190 + v ** 21 * 8500
+  function surfaceGrid(size) {
+    const grid = new T.PlaneGeometry(2, 2, size, size),
+      pos = grid.attributes.position
+    function grow(v) {
+      return v * 242 + v ** 7 * 1190 + v ** 21 * 8500
+    }
+    for (let i = 0; i < pos.count; i++) pos.setXY(i, grow(pos.getX(i)), grow(pos.getY(i)))
+    return grid
   }
-  for (let i = 0; i < pos.count; i++) pos.setXY(i, grow(pos.getX(i)), grow(pos.getY(i)))
+  const grid = surfaceGrid(192),
+    highAltitude = surfaceGrid(96)
   const coasts = [coastMap(heights, stride, spacing)]
   const uniforms = {
     ...air,
@@ -273,6 +278,9 @@ export function ocean(scene, air = {}) {
   scene.add(surface)
   const wake = wakes(scene, uniforms, vertexShader)
   return (t, eye, boats, planes, fleet = fleetAt(t), shipTime = t, arena = 0) => {
+    // Keep the full wave grid for strafing. Hysteresis prevents flicker in climbs.
+    if (eye.y > 420) surface.geometry = highAltitude
+    if (eye.y < 350) surface.geometry = grid
     uniforms.arena.value = arena
     uniforms.coast.value = coasts[arena] ??= coastMap(terrainField(arena), side, cell)
     if (planes !== undefined) wake(planes, t, level)

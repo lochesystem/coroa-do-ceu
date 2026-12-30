@@ -7,7 +7,7 @@ import { create, pilot, step, drop, clamp, names } from './sim.js'
 // Prepare terrain before accepting pilots so opening a new arena never stalls a live room.
 terrainField(1)
 terrainField(2)
-const http = createServer((req, res) => res.end('Coroa do Céu • 0.20.0 • online'))
+const http = createServer((req, res) => res.end('Coroa do Céu • 0.20.1 • online'))
 const rooms = new Map(),
   wss = new WebSocketServer({ server: http, maxPayload: 2048 }),
   encode = (v) => JSON.stringify(v, (k, v) => (typeof v === 'number' ? Math.round(v * 10000) / 10000 : v)),
@@ -15,6 +15,7 @@ const rooms = new Map(),
     if (w.readyState === 1 && w.bufferedAmount < 150000) w.send(encode(v))
   }
 function info(r) {
+  const roster = [...r.clients].sort((a, b) => a.i - b.i)
   for (let w of r.clients)
     send(w, {
       code: r.code,
@@ -25,7 +26,9 @@ function info(r) {
       bots: r.bots,
       shared: r.shared,
       mode: r.mode,
-      players: [...r.clients].sort((a, b) => a.i - b.i).map((x) => x.name),
+      players: roster.map((x) => x.name),
+      myTeam: r.mode === 'squad' ? (r.live ? r.s.teams[w.i] : roster.indexOf(w) % 2) : undefined,
+      veteran: r.veteran,
       live: r.live,
     })
 }
@@ -53,6 +56,7 @@ wss.on('connection', (w) => {
             code,
             arena: arenaId(m.arena),
             bots: !!m.bots,
+            veteran: m.veteran === true,
             mode: ['last', 'squad'].includes(m.mode) ? m.mode : null,
             shared: !!m.shared,
             clients: new Set(),
@@ -92,6 +96,7 @@ wss.on('connection', (w) => {
         r.s = create(r.shared, false, r.bots, r.arena)
         for (let x of r.clients) r.s.planes[x.i] = pilot(x.i, x.j, x.name)
         prepare(r.s, r.mode)
+        r.s.veteran = r.veteran
         r.live = true
         r.cmd = {}
         info(r)

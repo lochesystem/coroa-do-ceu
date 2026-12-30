@@ -452,6 +452,7 @@ export function world(scene, assets, lite = false) {
  gl_FragColor=linearToOutputTexel(sRGBTransferEOTF(vec4(length(p)<3950.?vec3(1.,.37,.17):vec3(.19,.91,1.),(.044+.68*k)*edge+.009+k*(.1+.07*sin(time*5.-uv.y*2.)))));}`,
     }),
   )
+  dome.material.forceSinglePass = true
   let previous = -1
   const others = []
   return (t, eye, planes, fleet, shipTime, arena = 0, radius = 4000) => {

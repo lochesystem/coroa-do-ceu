@@ -14,13 +14,22 @@ async function test(mode, n) {
       w.on('error', reject)
       w.once('open', () =>
         w.send(
-          JSON.stringify({ name: 'Teste ' + i, code, mode: i ? 'crown' : mode, battle: 1, bots: false }),
+          JSON.stringify({
+            name: 'Teste ' + i,
+            code,
+            mode: i ? 'crown' : mode,
+            battle: 1,
+            veteran: mode === 'squad',
+            bots: false,
+          }),
         ),
       )
       w.once('message', (data) => {
         const m = JSON.parse(data)
         assert.equal(m.mode, mode)
         assert.equal(m.i, i)
+        assert.equal(m.veteran, mode === 'squad')
+        if (mode === 'squad') assert.equal(m.myTeam, i % 2)
         code = m.code
         done()
       })
@@ -32,6 +41,7 @@ async function test(mode, n) {
           const { s } = JSON.parse(data)
           if (!s) return
           assert.equal(s.mode, mode)
+          assert.equal(s.veteran, mode === 'squad')
           assert.equal(s.king, -1)
           assert.equal(s.planes.filter((p) => !p.out).length, n)
           assert.deepEqual(
