@@ -1,3 +1,5 @@
+import { flightGlove, leverShade, cabinShadows } from './pilot.js'
+import { tour, center as liftCenter } from './inspection.js'
 import { obscured } from './weather.js'
 import { actuators, pose, checkSurfaces } from './controls-airframe.js'
 import { cargo } from './service-art.js'
@@ -253,6 +255,13 @@ const dash = panel(960, 248, 0.866, cabin, -0.635, -0.36),
 ui.m.visible = false
 ui.m.material.depthTest = false
 ui.m.renderOrder = 50
+const walk = tour(),
+  shades = []
+let exploring = false
+const rim = mesh(scene, new T.TorusGeometry(5.42, 0.043, 6, 96), lit(0x32ffff))
+rim.rotation.x = Math.PI / 2
+rim.position.copy(liftCenter)
+rim.visible = false
 const grips = [],
   powers = []
 const studioLight = new T.PointLight(0xfff5ec, 440, 32)
@@ -463,7 +472,7 @@ function effects(dt, eye) {
 }
 const loader = new GLTFLoader()
 async function boot() {
-  const [assets, all, missile] = await Promise.all([
+  const [assets, all, missile, pilotModel] = await Promise.all([
     loadBay(loader),
     Promise.all(
       ['Jet', 'Cabin'].flatMap((n) =>
@@ -474,7 +483,9 @@ async function boot() {
       ),
     ),
     loader.loadAsync('assets/Lanca.glb?v=071'),
+    loader.loadAsync('assets/Pilot.glb?v=0190'),
   ])
+  for (const h of hands) h.animate = flightGlove(pilotModel.scene, h.glove, h.arm)
   drawShots = ordnance(scene, missile.scene, bloom)
   sky = world(scene, assets, mobile || /OculusBrowser|Quest|Android/i.test(navigator.userAgent))
   drawView = cinema(R, scene, cam)
@@ -491,8 +502,10 @@ async function boot() {
       part.userData.mount = part.position.clone()
       part.removeFromParent()
       part.position.set(0, 0, 0)
+      part.userData.shadow = leverShade(part, name === 'Power')
       list.push(part)
     }
+    shades[i] = cabinShadows(cab[i])
     model[i].traverse((m) => {
       if (m.material?.name === 'Visor') {
         m.material.envMapIntensity = 1.65
@@ -554,7 +567,16 @@ function seat() {
   stick.position.set(sign * mount.x, mount.y + (a.h || 0), mount.z + (a.d || 0))
   throttle.position.set(sign * power.x, power.y + (a.h || 0), power.z + (a.d || 0))
 }
+function inspect(enable) {
+  exploring = enable
+  walk.reset()
+  buttons = []
+  focus = -1
+  release()
+}
 function nav(p) {
+  if (exploring) inspect(false)
+  rim.visible = false
   viewYaw = viewPitch = 0
   page = p
   focus = -1
@@ -676,6 +698,7 @@ function send(o) {
   if (ws?.readyState === 1) ws.send(JSON.stringify(o))
 }
 function release() {
+  walk.release()
   pilotAssist.reset()
   followTap = prevAim = prevUse = readyTone = false
   useUntil = 0
@@ -703,6 +726,7 @@ function resume() {
       ?.catch(() => {})
 }
 function pause() {
+  if (exploring) return inspect(false)
   if (fly()) {
     nav('pause')
     back = 'pause'
@@ -1118,14 +1142,47 @@ function raceHUD(p, inside) {
   ring(X, Y, 4, white, 2)
 }
 
+function hangarPanel() {
+  if (exploring) return
+  const l = 21,
+    j = pref.j
+  rect(0, 0, 448, 720, '#071927f8')
+  rect(0, 0, 6, 720, gold)
+  txt('T W I N   T A I L S    /    0' + (j + 1), l, 31, 16, cyan)
+  txt('HANGAR', l, 82, 55, white, 'left', 'italic 900')
+  jets.forEach((name, i) =>
+    btn('0' + (i + 1) + '     ' + name, l, 128 + i * 55, 406, 48, () => select(i), i === j),
+  )
+  for (const [i, n] of ['KM/H', 'CASCO', 'ROLAGEM'].entries()) {
+    txt(n, l + i * 138, 370, 15, muted)
+    txt([Math.round(max[j] * 3.6), hp[j], roll[j] + '°/s'][i], l + i * 138, 399, 24)
+  }
+  btn('Explorar hangar', l, 433, 406, 56, () => inspect(true), true)
+  btn('Experimentar cabine', l, 498, 406, 47, () => {
+    back = 'jets'
+    nav('calibrate')
+  })
+  btn('Confirmar', l, 554, 197, 46, () => nav('home'), false, true)
+  btn('Voltar', l + 207, 554, 199, 46, () => nav('home'), false, true)
+  txt('Gatilho na base • segure e arraste para girar', l, 627, 17, cyan)
+  txt('Esq. move    /    Dir. gira e muda a altura', l, 657, 17, white)
+  txt('X recentra    /    B ou Y volta ao painel', l, 686, 17, white)
+}
 function menu() {
   buttons = []
+  if (vr && on('jets')) return hangarPanel()
   let grad = g.createLinearGradient(0, 0, W, 0)
   grad.addColorStop(0, '#041425fc')
   grad.addColorStop(0.33, '#062239e6')
   grad.addColorStop(0.74, '#0d2d4612')
   grad.addColorStop(1, '#0d2d4600')
-  rect(0, 0, W, H, on('home') || on('jets') || on('arenas') ? grad : vr ? '#061828f5' : '#061828ef')
+  rect(
+    0,
+    0,
+    vr && on('home') ? 458 : W,
+    H,
+    on('home') || on('jets') || on('arenas') ? grad : vr ? '#061828f5' : '#061828ef',
+  )
   let l = 56,
     r = W - 56
   if (on('arenas')) return arenaMenu(l, r)
@@ -1136,7 +1193,8 @@ function menu() {
     if (on('home')) {
       txt('COROA', l - 4, 132, 87, white, 'left', 'italic 1000')
       txt('DO CÉU', l - 4, 209, 83, gold, 'left', 'italic 1000')
-      txt(arenaNames[pref.arena].toUpperCase() + '    /    COMBATE AÉREO', l, 276, 16, cyan)
+      if (vr) btn('Arenas  /  ' + arenaNames[pref.arena], l, 245, 332, 46, arenas, false, true)
+      else txt(arenaNames[pref.arena].toUpperCase() + '    /    COMBATE AÉREO', l, 276, 16, cyan)
       ;[
         ['Jogar', () => nav('play')],
         ['Multiplayer', () => nav('online')],
@@ -1157,7 +1215,7 @@ function menu() {
           },
         ],
       ].forEach(([a, f], i) => btn(a, l, 302 + i * 55, 332, 48, f, i === 0))
-      btn('Arenas   /   ' + arenaNames[pref.arena], r - 485, 482, 485, 54, arenas, false, true)
+      if (!vr) btn('Arenas   /   ' + arenaNames[pref.arena], r - 485, 482, 485, 54, arenas, false, true)
       if (immersive || vr) btn(vr ? 'Sair do VR' : 'Entrar em VR', l, 639, 332, 47, enterVR, true, true)
       else txt(mobile ? 'TOQUE    /    GAMEPAD' : 'MOUSE + TECLADO    /    GAMEPAD', l, 662, 16, muted)
     } else {
@@ -1174,6 +1232,7 @@ function menu() {
       btn('Girar  ›', r - 140, 88, 140, 46, () => (preview += 0.55), false, true)
     }
 
+    if (vr) return
     rect(r - 485, 549, 485, 132, '#061a2bee')
     rect(r - 485, 549, 5, 132, gold)
     let j = pref.j
@@ -1186,7 +1245,7 @@ function menu() {
     })
     if (!vr) {
       rect(r - 177, 35, 177, 35, '#071c2ddd')
-      txt('ALFA     /     0.14.0', r - 88, 53, 16, white, 'center')
+      txt('ALFA     /     0.19.0', r - 88, 53, 16, white, 'center')
     }
     return
   }
@@ -1442,6 +1501,8 @@ function enterVR() {
     .requestSession('immersive-vr', { optionalFeatures: ['local-floor'] })
     .then(async (session) => {
       session.addEventListener('end', () => {
+        inspect(false)
+        rim.visible = false
         vr = false
         cam.fov = 72
         cam.updateProjectionMatrix()
@@ -1471,18 +1532,13 @@ function enterVR() {
 for (let i = 0; i < 2; i++) {
   let pose = R.xr.getControllerGrip(i),
     aim = R.xr.getController(i),
-    glove = group(cabin),
-    fingers = []
+    glove = group(rig),
+    arm = group(rig)
   origin.add(pose, aim)
-  mesh(glove, sphere, 0x162536, 0, 0, 0, 0.046, 0.065, 0.045)
-  mesh(glove, box, 0x41778b, 0, 0, 0.028, 0.074, 0.073, 0.027)
-  mesh(glove, box, lit(0xffbd3a), 0, 0, 0.044, 0.064, 0.012, 0.003)
-  for (let k = 0; k < 4; k++)
-    fingers.push(mesh(glove, sphere, 0x343c47, 0, 0.038 - 0.024 * k, -0.034, 0.049, 0.012, 0.019))
-  let thumb = mesh(glove, sphere, 0x50657a, 0, 0.025, 0, 0.015, 0.045, 0.021)
-  let arm = mesh(cabin, new T.CylinderGeometry(0.047, 0.065, 1, 10), 0x203647)
   let laser = mesh(aim, box, lit(0x7dffff), 0, 0, -0.78, 0.002, 0.002, 1.55)
-  let h = { pose, aim, glove, fingers, thumb, arm, laser, hold: false, buttons: [], stick: false }
+  const cursor = mesh(aim, sphere, lit(0x43ffee), 0, 0, -1, 0.018, 0.018, 0.018)
+  cursor.visible = false
+  let h = { pose, aim, glove, arm, laser, cursor, hold: false, buttons: [], stick: false }
   aim.addEventListener('connected', (e) => (h.src = e.data))
   aim.addEventListener('disconnected', () => {
     h.src = null
@@ -1517,10 +1573,17 @@ function vrInput(c, dt) {
   }
   let hasTrigger = false
   let hovered = -1
+  let lateral = 0,
+    depth = 0,
+    height = 0,
+    turn = 0
+  rim.visible = false
+  for (const h of hands) h.cursor.visible = false
   for (let h of hands) {
     let src = h.src,
       b = src?.gamepad
-    if (!b) {
+    if (!b || !h.aim.visible) {
+      walk.release(h)
       h.trackStart = null
       if (h.hold) c.cancel = true
       h.hold = false
@@ -1528,41 +1591,69 @@ function vrInput(c, dt) {
       continue
     }
     let left = src.handedness === 'left',
-      sign = left ? -1 : 1,
       main = left === pref.left,
       btns = b.buttons.map((q) => q.pressed),
       hit = (i) => btns[i] && !h.buttons[i]
     let x = dead(b.axes[2]),
       y = dead(b.axes[3])
-    if (left && hit(5)) pause()
+    const touring = exploring
+    if (touring) {
+      if (hit(5)) inspect(false)
+      else if (left) {
+        lateral = x
+        depth = y
+        if (hit(4)) walk.reset()
+      } else {
+        turn = x
+        height = y
+      }
+    } else if (left && hit(5)) pause()
     if (left && fly() && !replay) c.turbo = !!btns[4]
-    h.laser.visible = ui.m.visible && (!fly() || !!replay)
+    const dock = on('jets')
+    h.laser.visible = (ui.m.visible || dock) && (!fly() || !!replay)
     if (h.laser.visible) {
       h.aim.updateWorldMatrix(true, false)
       ui.m.updateWorldMatrix(true, false)
-      let m = h.aim.matrixWorld
+      const m = h.aim.matrixWorld
       ray.ray.origin.setFromMatrixPosition(m)
       ray.ray.direction.copy(axis).transformDirection(m)
-      let uv = ray.intersectObject(ui.m)[0]?.uv
-      if (uv) {
-        let index = at(uv.x * 1280, (1 - uv.y) * 720)
-        if (index >= 0) {
-          hovered = index
-          if (hit(0)) {
-            pulse(h)
-            activate(index)
-          }
+      const panelHit = !touring && ui.m.visible && ray.intersectObject(ui.m)[0]
+      const uv = panelHit?.uv
+      const index = uv ? at(uv.x * 1280, (1 - uv.y) * 720) : -1
+      const blocked =
+        uv &&
+        (dock ? uv.x * 1280 < 448 : on('home') ? uv.x * 1280 < 458 : !on('calibrate') || uv.x * 1280 < 360)
+      const result = dock ? walk.drag(h, btns[0], hit(0) && !blocked, ray.ray) : null
+      let length = blocked ? panelHit.distance : 1.35
+      if (result?.holding || (result?.over && !blocked)) {
+        preview += result.delta
+        if (result.holding && hit(0)) pulse(h)
+        rim.visible = true
+        rim.material.color.set(result.holding ? 0xffbd36 : 0x36fafa)
+        length = result.distance > 0 ? Math.min(result.distance, 38) : 1.35
+        h.cursor.visible = result.over
+        h.cursor.position.z = -length
+        h.cursor.scale.setScalar(Math.max(0.014, length * 0.005))
+      } else if (index >= 0) {
+        hovered = index
+        if (hit(0)) {
+          pulse(h)
+          activate(index)
         }
       }
-      if (Math.abs(y) > 0.6 && !h.scroll) cycle(y > 0 ? 1 : -1)
-      h.scroll = Math.abs(y) > 0.6
-      if (!left && hit(4) && !on('calibrate')) activate(focus < 0 ? 0 : focus)
-      if (!left && hit(5)) pause()
+      h.laser.position.z = -length * 0.5
+      h.laser.scale.set(Math.max(0.002, length * 0.00066), Math.max(0.002, length * 0.00066), length)
+      if (!touring) {
+        if (Math.abs(y) > 0.6 && !h.scroll) cycle(y > 0 ? 1 : -1)
+        h.scroll = Math.abs(y) > 0.6
+        if (!left && hit(4) && !on('calibrate')) activate(focus < 0 ? 0 : focus)
+        if (!left && hit(5)) pause()
+      }
     }
-    let active = cabin.visible && ((fly() && !replay) || on('calibrate'))
+    let active = (fly() && !replay) || on('calibrate')
     if (!h.pose.visible) h.hold = false
-    h.glove.visible = h.arm.visible = active && h.pose.visible
-    if (active) {
+
+    if (active && h.pose.visible) {
       let v = h.pose.position
         .clone()
         .applyQuaternion(origin.quaternion)
@@ -1570,7 +1661,7 @@ function vrInput(c, dt) {
         .sub(cabin.position)
       let target = main ? stick : throttle,
         tip = main
-          ? new V(0, 0.234, 0).applyQuaternion(stick.quaternion).add(stick.position)
+          ? new V(0, 0.201, 0).applyQuaternion(stick.quaternion).add(stick.position)
           : throttle.position.clone().add(new V(0, 0.113, 0))
       let close = h.pose.visible && v.distanceTo(tip) < 0.115
       if (pref.tap && hit(1) && h.hold) {
@@ -1589,17 +1680,7 @@ function vrInput(c, dt) {
         h.hold = false
         pulse(h)
       }
-      h.glove.position.copy(h.hold ? tip : v)
-      h.glove.quaternion.copy(origin.quaternion).multiply(h.pose.quaternion)
-      if (h.hold) h.glove.quaternion.copy(target.quaternion)
-      h.thumb.position.x = -sign * 0.041
-      h.fingers[0].position.z = btns[0] ? -0.023 : -0.048
-      let elbow = new V(sign * 0.29, -0.39, 0.12),
-        d = h.glove.position.clone().sub(elbow)
-      h.arm.position.copy(elbow).addScaledVector(d, 0.5)
-      h.arm.scale.y = d.length()
-      h.arm.quaternion.setFromUnitVectors(new V(0, 1, 0), d.normalize())
-      h.glove.children[2].material.color.set(h.hold ? 0x43ffb9 : close ? 0xffffff : 0xffbd3a)
+      h.close = close
       if (main) {
         c.fire = btns[0]
         if (h.hold) {
@@ -1638,8 +1719,54 @@ function vrInput(c, dt) {
     }
     h.buttons = btns
   }
+  if (exploring) walk.move(lateral, depth, height, turn, cam.getWorldDirection(new V()), dt)
+  if (!on('jets')) rim.visible = false
   if (!hasTrigger && prevAim) c.cancel = true
   if (hovered >= 0) focus = hovered
+}
+function poseHands(dt, inside) {
+  const handle = grips[pref.j].userData.shadow,
+    power = powers[pref.j].userData.shadow
+  handle.value = power.value = 0
+  for (const h of hands) {
+    const b = h.src?.gamepad
+    if (!vr || !b || !h.pose.visible || !h.aim.visible || !(inside || on('home') || on('jets'))) {
+      h.glove.visible = h.arm.visible = h.cursor.visible = false
+      if (!vr) h.laser.visible = false
+      continue
+    }
+    const left = h.src.handedness === 'left',
+      sign = left ? -1 : 1,
+      main = left === pref.left
+    const button = (i) => b.buttons[i]?.value ?? 0
+    const held = h.hold && inside
+    const hand = h.glove
+    hand.visible = h.arm.visible = true
+    if (held) {
+      const target = main ? stick : throttle
+      hand.position
+        .set(0, main ? 0.201 : 0.115, 0)
+        .applyQuaternion(target.quaternion)
+        .add(target.position)
+        .add(cabin.position)
+      hand.quaternion.copy(target.quaternion)
+      if (!main) hand.rotateZ((sign * Math.PI) / 2)
+      ;(main ? handle : power).value = 1
+    } else {
+      hand.position.copy(h.pose.position).applyQuaternion(origin.quaternion).add(origin.position)
+      hand.quaternion.copy(origin.quaternion).multiply(h.pose.quaternion)
+    }
+    h.animate(
+      sign,
+      button(0),
+      button(1),
+      b.buttons.slice(3).some((v) => v.touched) ? 1 : 0,
+      held,
+      !main,
+      h.close && inside,
+      dt,
+    )
+  }
 }
 function at(x, y) {
   return buttons.findIndex((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h)
@@ -2606,12 +2733,24 @@ function frame() {
   }
   let occluded = false
   studioLight.intensity = showcase.visible ? 440 : 0
+  if (display && vr) {
+    if (studioLight.parent !== scene) scene.add(studioLight)
+    studioLight.position.set(1.2, 131.55, 3209)
+  } else if (studioLight.parent !== rig) {
+    rig.add(studioLight)
+    studioLight.position.set(1.2, 6, -4)
+  }
   if (display) {
-    rig.position.set(0, 125.55, 3214)
-    rig.rotation.set(vr ? 0 : -0.12, 0, 0)
+    rig.position.copy(exploring ? walk.position : new V(0, 125.55, 3214))
+    rig.rotation.set(vr ? 0 : -0.12, exploring ? walk.yaw : 0, 0)
     showcase.position.set(vr ? 3.4 : 4.45, 123.45, 3200)
     showcase.scale.setScalar([1, 0.874, 0.875, 0.91][pref.j])
-    showcase.rotation.set(-0.06, 2.21 + preview + 0.11 * Math.sin(tm * 0.33), 0.035, 'YXZ')
+    showcase.rotation.set(
+      vr ? 0 : -0.06,
+      2.21 + preview + (vr ? 0 : 0.11 * Math.sin(tm * 0.33)),
+      vr ? 0 : 0.035,
+      'YXZ',
+    )
   } else if (on('arenas')) {
     rig.position.set(50, 990, 3100)
     rig.rotation.set(vr ? 0 : -0.23, 0, 0)
@@ -2704,6 +2843,14 @@ function frame() {
       a.position.y += Math.sin(tm * 2 + i) * 3
     }
   })
+  poseHands(dt, inside && !rep)
+  if (inside) shades[pref.j](hands, cabin.position)
+  if (vr) {
+    const docked = on('jets') || on('home') || cal
+    ui.m.rotation.y = docked ? 0.51 : 0
+    ui.m.position.set(0, 0, -1.64)
+    if (docked) ui.m.position.set(-0.92, -0.07, -1.64).add(new V(0.76, 0, 0).applyQuaternion(ui.m.quaternion))
+  }
   const eye = rep ? replayCam.position : cam.getWorldPosition(new V())
   const close = service(eye, data?.planes, me, here.j, active ? shipTime : tm, opening, display, showcase)
   if (!showcase.visible) studioLight.intensity = close * 188
@@ -2799,7 +2946,7 @@ function frame() {
     txt(note, X, 532, 21, gold, 'center')
   }
   if (vr) {
-    ui.m.visible = !playing || !!replay || tm < until
+    ui.m.visible = !exploring && (!playing || !!replay || tm < until)
     if (ui.m.visible) ui.tex.needsUpdate = true
   }
   drawView(!film && !vr && pref.cinema, pref.ultra, !inside, !active && !inside)

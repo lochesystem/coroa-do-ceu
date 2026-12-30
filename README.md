@@ -1,9 +1,19 @@
 # Coroa do Céu • Twin Tails
-### Alfa 0.18.0
+### Alfa 0.19.0
 
-[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.18.0) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
+[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.19.0) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
 
 Dispute uma única coroa na Baía da Coroa. Decole, atravesse o marcador dourado e sobreviva por cinco minutos. O piloto que acertar o tiro fatal fica com a coroa. O tempo reinicia a cada transferência, exceto quando a sala escolhe **Tempo herdado**. Em caso de colisão fatal a coroa fica livre. Quem cai vê a cena por fora e volta à garagem em cinco segundos.
+
+## Luvas e inspeção em VR • 0.19.0
+
+Em **Aeronaves**, o painel fica à esquerda. Aponte qualquer controle para a plataforma, segure o gatilho e arraste ao redor do centro. A borda muda de ciano para dourado durante a rotação. Solte e pegue de novo para continuar o giro. A primeira mão a segurar a base controla a rotação.
+
+Escolha **Explorar hangar** para ocultar o menu e atravessar livremente o espaço de exposição. O analógico esquerdo desloca o piloto em relação ao olhar. O direito sobe, desce e vira em passos de 30°. X retorna ao ponto inicial. B ou Y restaura o painel. A nave fica na base enquanto você se move. O modo de inspeção é exclusivo do VR.
+
+As luvas usam 15 articulações por mão. O gatilho dobra o indicador, o botão de empunhadura fecha os demais dedos e o contato com os botões move o polegar. A pose de pegada depende do controle escolhido. As sombras de contato nas alavancas e no interior usam aproximações locais, sem renderizar um segundo mapa de sombras para cada olho. Os materiais usam as texturas de superfície de finishes.js.
+
+Edite [Pilot.blend](assets/Pilot.blend) ou regenere o modelo com `blender -b --python-exit-code 1 -P tools/pilot.py`. O gerador substitui o arquivo de trabalho e o GLB. Execute `node pilot-test.mjs` para conferir as articulações e o giro da base.
 
 ## Atmosfera viva • 0.18.0
 
