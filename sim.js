@@ -721,9 +721,16 @@ export function step(s, cmd, dt = 1 / 60) {
     let f = dir(p),
       tgt = -1,
       best = 0.94
-    if (c.aim && p.miss)
+    if (c.aim && p.miss && !c.cancel)
       for (let q of s.planes)
-        if (!q.dead && !q.out && p !== q && !q.protect && dist(p, q) < 850) {
+        if (
+          (c.follow == null || q.i === c.follow) &&
+          !q.dead &&
+          !q.out &&
+          p !== q &&
+          !q.protect &&
+          dist(p, q) < 850
+        ) {
           let dot = f.dot(vec(q).sub(p).normalize())
           if (dot > best && clear(p, q, fleet)) {
             best = dot
@@ -734,7 +741,20 @@ export function step(s, cmd, dt = 1 / 60) {
       p.lock = tgt < 0 ? 0 : Math.min(1, p.target === tgt ? p.lock + dt / 1.3 : dt)
       p.target = tgt
     }
-    let m = !c.aim && p.lock >= 1 && p.miss && !c.cancel
+    const locked = s.planes[p.target]
+    const m =
+      !c.aim &&
+      p.lock >= 1 &&
+      p.miss &&
+      !c.cancel &&
+      locked &&
+      (c.follow == null || c.follow === locked.i) &&
+      !locked.out &&
+      !locked.dead &&
+      !locked.protect &&
+      dist(p, locked) < 850 &&
+      f.dot(vec(locked).sub(p).normalize()) > 0.94 &&
+      clear(p, locked, fleet)
     if (p.heat < 0.28) p.hot = false
     let gun = c.fire && !p.hot && !p.cool
     if (m || gun) {

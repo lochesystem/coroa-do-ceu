@@ -1,3 +1,4 @@
+import { pursuit } from './pursuit.js'
 import { fleetAt } from './patrol.js'
 import { ordnance } from './ordnance.js'
 import { cinema } from './cinema.js'
@@ -32,6 +33,13 @@ import {
   move,
 } from './sim.js'
 import { init, audio, fx } from './audio.js'
+const pilotAssist = pursuit()
+let useUntil = 0,
+  followTap = false,
+  prevAim = false,
+  prevUse = false,
+  readyTone = false,
+  cancelAim = false
 const $ = (v) => document.getElementById(v),
   canvas = $('hud'),
   ctx = canvas.getContext('2d'),
@@ -590,8 +598,17 @@ function send(o) {
   if (ws?.readyState === 1) ws.send(JSON.stringify(o))
 }
 function release() {
+  pilotAssist.reset()
+  followTap = prevAim = prevUse = readyTone = false
+  useUntil = 0
+  cancelAim = !!player()?.lock
+  if (player()) {
+    player().lock = 0
+    player().target = -1
+  }
   for (let h of hands) {
     h.hold = false
+    h.trackStart = null
     h.armed = false
   }
   pointer = false
@@ -743,7 +760,7 @@ function menu() {
     })
     if (!vr) {
       rect(r - 177, 35, 177, 35, '#071c2ddd')
-      txt('ALFA     /     0.7.2', r - 88, 53, 16, white, 'center')
+      txt('ALFA     /     0.8.0', r - 88, 53, 16, white, 'center')
     }
     return
   }
@@ -922,11 +939,12 @@ function menu() {
   if (on('controls')) {
     let list = vr
       ? [
-          'Grip perto do manche e da manete para pegar.',
-          'Com retenção, clique no analógico para soltar ou pegar.',
-          'Puxe para o loop. Solte o manche para manter a inclinação.',
-          'Gatilho do manche dispara. O outro trava e lança ao soltar.',
-          'A usa o item. B troca. Y abre o menu. X aciona o turbo.',
+          'Grip perto do manche e da manete para pegar. Y abre o menu. X ativa o turbo.',
+          'Com retenção, aperte o grip novamente para soltar.',
+          'B persegue o rival à frente. B de novo ou mova o manche para cancelar.',
+          'Gatilho do manche dispara a metralhadora. O outro controla o míssil.',
+          'Míssil • segure a menos de 850 m até TRAVADO e solte para lançar.',
+          'A usa o utilitário. Segure B ao cruzar uma caixa para trocar o utilitário.',
           'Para recentralizar, use o comando do Quest.',
         ]
       : [
@@ -935,6 +953,7 @@ function menu() {
           'Espaço   /   utilitário      •      E   /   trocar caixa      •      V   /   câmera      •      Esc   /   menu',
           'GameSir    •    esquerdo pilota, direito ajusta potência e leme, LB olha ao redor.',
           'RT atira, LT mira, RB usa o item, X troca, Y muda a câmera, Start abre o menu.',
+          'Perseguir e cancelar • T no teclado, B no GameSir ou SEGUIR na tela.',
           'Toque    •    arraste à esquerda para pilotar. Arraste a barra para ajustar potência.',
           'Turbo • segure Shift, A no GameSir ou TURBO na tela. Solte para recarregar.',
         ]
@@ -1027,6 +1046,9 @@ for (let i = 0; i < 2; i++) {
   aim.addEventListener('disconnected', () => {
     h.src = null
     h.hold = false
+    h.trackStart = null
+    h.buttons = []
+    release()
   })
   hands.push(h)
   glove.visible = arm.visible = false
@@ -1052,11 +1074,13 @@ function vrInput(c, dt) {
     recent = false
     recenter()
   }
+  let hasTrigger = false
   let hovered = -1
   for (let h of hands) {
     let src = h.src,
       b = src?.gamepad
-    if (!b || !h.pose.visible) {
+    if (!b) {
+      h.trackStart = null
       if (h.hold) c.cancel = true
       h.hold = false
       h.glove.visible = h.arm.visible = h.laser.visible = false
@@ -1091,11 +1115,12 @@ function vrInput(c, dt) {
       }
       if (Math.abs(y) > 0.6 && !h.scroll) cycle(y > 0 ? 1 : -1)
       h.scroll = Math.abs(y) > 0.6
-      if (!left && hit(4)) activate(focus < 0 ? 0 : focus)
+      if (!left && hit(4) && !on('calibrate')) activate(focus < 0 ? 0 : focus)
       if (!left && hit(5)) pause()
     }
     let active = cabin.visible && ((fly() && !replay) || on('calibrate'))
-    h.glove.visible = h.arm.visible = active
+    if (!h.pose.visible) h.hold = false
+    h.glove.visible = h.arm.visible = active && h.pose.visible
     if (active) {
       let v = h.pose.position
         .clone()
@@ -1106,15 +1131,15 @@ function vrInput(c, dt) {
         tip = main
           ? new V(0, 0.234, 0).applyQuaternion(stick.quaternion).add(stick.position)
           : throttle.position.clone().add(new V(0, 0.113, 0))
-      let close = v.distanceTo(tip) < 0.115
-      if ((hit(3) || (pref.tap && hit(1))) && h.hold) {
+      let close = h.pose.visible && v.distanceTo(tip) < 0.115
+      if (pref.tap && hit(1) && h.hold) {
         h.hold = false
         h.latched = false
-      } else if (!h.hold && close && (hit(1) || hit(3))) {
+      } else if (!h.hold && close && hit(1)) {
         h.hold = true
         h.pitch = stick.rotation.x / 0.46
         h.roll = -stick.rotation.z / 0.46
-        h.latched = pref.tap || hit(3)
+        h.latched = pref.tap
         h.start = v.clone()
         h.val = main ? [stick.rotation.z, stick.rotation.x] : [gas]
         pulse(h)
@@ -1150,18 +1175,29 @@ function vrInput(c, dt) {
           c.pitch = y
         }
       } else {
-        c.aim = btns[0]
+        hasTrigger = true
+        c.aim = btns[0] || b.buttons[0]?.value > 0.35
         c.yaw = x
         if (h.hold) gas = clamp(h.val[0] + (h.start.z - v.z) * 4.2, 0, 1)
         else gas = clamp(gas - y * dt * 0.7, 0, 1)
       }
       if (!left) {
         c.use = btns[4]
-        c.swap = btns[5]
+        if (fly() && !replay) {
+          if (hit(5)) h.trackStart = tm
+          if (h.trackStart != null) {
+            c.swap = btns[5] && tm - h.trackStart >= 0.38
+            if (!btns[5]) {
+              if (tm - h.trackStart < 0.38) followTap = true
+              h.trackStart = null
+            }
+          }
+        }
       }
     }
     h.buttons = btns
   }
+  if (!hasTrigger && prevAim) c.cancel = true
   if (hovered >= 0) focus = hovered
 }
 function at(x, y) {
@@ -1207,6 +1243,7 @@ function input(dt) {
         c.aim = bt[6]
         c.use = bt[5]
         c.swap = bt[2]
+        if (hit(1)) followTap = true
         if (hit(3)) toggle()
       }
       pressed = bt
@@ -1237,6 +1274,32 @@ function input(dt) {
   }
   c.gas = gas
   if (pref.inv) c.pitch *= -1
+  if (fly() && !replay && !player().dead) {
+    const p = player()
+    const notice = pilotAssist.update(s, p, c, dt, followTap)
+    if (notice) show(notice)
+    if (c.cancel) {
+      if (!cancelAim) nextSend = 0
+      cancelAim = true
+      p.lock = 0
+      p.target = -1
+    }
+    if (cancelAim) {
+      if (!c.aim) cancelAim = false
+      c.aim = false
+      c.cancel = true
+    }
+    if (c.use && !prevUse && p.item < 1)
+      show(p.miss ? 'Míssil • segure ' + missileKey() : 'Sem item • colete uma caixa')
+    if (c.aim && !prevAim && !p.miss) show('Sem míssil • procure a caixa vermelha')
+    if (!c.aim && prevAim && p.miss && p.lock < 1 && !c.cancel && !notice)
+      show(p.lock ? 'Segure até completar o círculo' : 'Mire em um rival a menos de 850 m')
+    prevAim = !!c.aim
+    if (c.use && !prevUse && p.item > 0) useUntil = tm + 0.1
+    prevUse = !!c.use
+    if (tm < useUntil) c.use = true
+  }
+  followTap = false
   return c
 }
 function toggle() {
@@ -1258,8 +1321,9 @@ addEventListener('keydown', (e) => {
     return
   }
   if (replay && e.code === 'Enter' && !e.repeat && tm - replay.start > 0.48) replay.skip = true
-  if (e.code === 'KeyV') toggle()
-  if (e.code === 'KeyC') viewYaw = viewPitch = 0
+  if (!vr && !e.repeat && e.code === 'KeyT') followTap = true
+  if (!vr && e.code === 'KeyV') toggle()
+  if (!vr && e.code === 'KeyC') viewYaw = viewPitch = 0
   keys[e.code] = 1
   if (e.altKey) look = true
 })
@@ -1297,6 +1361,10 @@ canvas.onpointerdown = (e) => {
   if (!fly()) return
   if (e.pointerType === 'touch') {
     canvas.setPointerCapture(e.pointerId)
+    if (Math.hypot(x - (W - 236), y - 290) < 54) {
+      followTap = true
+      return
+    }
     let k =
       x < 113
         ? 'gas'
@@ -1379,11 +1447,11 @@ function calibrate() {
       )
   }
   btn(
-    'Restaurar',
+    'Restaurar ajustes da cabine',
     28,
     487,
-    149,
-    54,
+    314,
+    46,
     () => {
       pref.seat[pref.j] = {}
       save()
@@ -1392,7 +1460,7 @@ function calibrate() {
     false,
     true,
   )
-  btn('Centralizar', 187, 487, 155, 54, recenter, false, true)
+  txt('Quest • centralização pelo sistema', 28, 550, 15, muted)
   btn('Concluir', 28, 565, 314, 58, () => nav(back), true)
 }
 function fmt(n) {
@@ -1498,6 +1566,9 @@ function drawDash(p) {
 
   dash.tex.needsUpdate = true
 }
+function missileKey() {
+  return vr ? (pref.left ? 'GAT. DIR.' : 'GAT. ESQ.') : mobile && !pad ? 'SEGURE' : pad ? 'LT' : 'MOUSE DIR.'
+}
 function combat(p, inside) {
   let own = s.king === me,
     goal = s.planes[s.king] || s.crown,
@@ -1511,7 +1582,18 @@ function combat(p, inside) {
   ring(center, cy, 19, cyan, 2)
   ring(center, cy, 2, white)
   for (let u of [-1, 1]) line(center + u * 12, cy, center + u * 31, cy, cyan, 2)
-  if (p.lock >= 1) txt('TRAVADO', center, cy + 58, 19, gold, 'center')
+  if (command.aim && p.miss) {
+    const msg =
+      p.lock >= 1
+        ? 'TRAVADO • SOLTE PARA LANÇAR'
+        : p.lock
+          ? 'SEGURE • ' + Math.floor(p.lock * 100) + '%'
+          : pilotAssist.id >= 0 && dist(p, s.planes[pilotAssist.id]) >= 850
+            ? 'APROXIME-SE • 850 m'
+            : 'ALINHE A MIRA • ATÉ 850 m'
+    rect(center - 173, cy + 44, 346, 33, '#03162bea')
+    txt(msg, center, cy + 61, 19, p.lock >= 1 ? gold : white, 'center')
+  }
   if (p.lock) ring(center, cy, 36, gold, 5, -Math.PI / 2, -Math.PI / 2 + tau * p.lock)
   if (inside || (!look && !viewPitch && !viewYaw)) {
     g.save()
@@ -1531,6 +1613,7 @@ function combat(p, inside) {
   rect(X - 189, 18, 378, 56, '#041b2ce6')
   txt(msg, X - 173, 47, 22, gold)
   txt(fmt(s.left), X + 167, 47, 30, white, 'right')
+  const tracked = s.planes[pilotAssist.id]
   let marker = (a, k, label) => {
     let v = vec(a).sub(p).applyQuaternion(rot(p).invert())
     if (!inside)
@@ -1548,7 +1631,7 @@ function combat(p, inside) {
     if (m > 1 && !k) return
     let u = X + x / m,
       b = Y + y / m,
-      c = k ? gold : a.type !== undefined ? cyan : red
+      c = a === tracked ? '#66ffad' : k ? gold : a.type !== undefined ? cyan : red
     if (m > 1) {
       g.save()
       g.translate(u, b)
@@ -1575,18 +1658,32 @@ function combat(p, inside) {
       if (!box.cd && dist(box, p) < 475 && dir(p).dot(vec(box).sub(p).normalize()) > 0.86)
         marker(box, false, items[box.type])
   }
-  if (!own && s.time > 1) marker(goal, true, Math.round(d) + ' m')
+  if (!own && s.time > 1 && goal !== tracked) marker(goal, true, Math.round(d) + ' m')
+  if (tracked) {
+    marker(tracked, true, '')
+    const y = inside ? 147 : 182
+    rect(X - 222, y - 17, 444, 34, '#041b2cee')
+    txt(
+      'SEGUINDO  •  ' + tracked.name + '  •  ' + Math.round(dist(p, tracked)) + ' m',
+      X,
+      y,
+      20,
+      '#66ffad',
+      'center',
+    )
+  }
   if (!look && !viewPitch && !viewYaw) {
     let best = 0.91,
-      target = null
-    for (let a of s.planes)
-      if (!a.dead && !a.out && a !== p && dist(a, p) < 1040) {
-        let dot = dir(p).dot(vec(a).sub(p).normalize())
-        if (dot > best) {
-          target = a
-          best = dot
+      target = tracked
+    if (!tracked)
+      for (let a of s.planes)
+        if (!a.dead && !a.out && a !== p && dist(a, p) < 1040) {
+          let dot = dir(p).dot(vec(a).sub(p).normalize())
+          if (dot > best) {
+            target = a
+            best = dot
+          }
         }
-      }
     if (target) {
       let future = vec(target)
         .sub(p)
@@ -1603,7 +1700,7 @@ function combat(p, inside) {
     }
   }
   for (let a of s.planes)
-    if (!a.out && !a.dead && a.i !== me && a.i !== s.king && dist(a, p) < 1800)
+    if (!a.out && !a.dead && a !== tracked && a.i !== me && a.i !== s.king && dist(a, p) < 1800)
       marker(a, false, dist(a, p) < 700 ? a.name : '')
   let alert = s.shots.some((a) => a.target === me)
     ? '⚠ MÍSSIL'
@@ -1623,19 +1720,20 @@ function combat(p, inside) {
                   ? 'PROTEÇÃO DE SAÍDA'
                   : ''
   if (alert) txt(alert, X, inside ? 106 : 145, 21, p.protect ? cyan : red, 'center')
-  let it =
-    (p.miss ? 'MÍSSIL  ×1' : 'SEM MÍSSIL') + '     /     ' + (items[p.item]?.toUpperCase() || 'SEM ITEM')
-  if (inside) {
-    rect(X - 185, 426, 370, 39, '#061b2ae0')
-    txt(it, X, 446, 21, cyan, 'center')
-  } else {
-    if (pref.third) {
-      rect(X - 200, H - 64, 400, 44, '#051927d9')
-      txt(it, X, H - 42, 18, cyan, 'center')
-    } else {
-      rect(X - 176, 85, 352, 34, '#071927bf')
-      txt(it, X, 102, 17, white, 'center')
-    }
+  const row = inside ? 435 : pref.third ? H - 48 : 105
+  const useKey = vr ? 'A' : mobile && !pad ? 'ITEM' : pad ? 'RB' : 'ESPAÇO'
+  const equipment = p.item > 0 ? items[p.item].toUpperCase() : 'SEM ITEM'
+  const missile = p.miss ? 'MÍSSIL ×1' : 'SEM MÍSSIL'
+  for (const [x, key, value, loaded] of [
+    [X - 143, useKey, equipment, p.item > 0],
+    [X + 143, missileKey(), missile, !!p.miss],
+  ]) {
+    const color = loaded ? (x < X ? cyan : gold) : muted
+    rect(x - 139, row - 22, 278, 44, '#031729ec')
+    rect(x - 139, row - 22, 4, 44, color)
+    txt(key + '  •  ' + value, x, row, inside ? 20 : 17, color, 'center')
+  }
+  if (!inside) {
     if (pref.third) {
       rect(19, 21, 245, 103, '#061929dc')
       txt(Math.round(p.speed * 3.6) + ' km/h', 35, 49, 26)
@@ -1658,13 +1756,15 @@ function combat(p, inside) {
   }
   if (vr && s.time < 0)
     txt('Grip para pegar • X ativa o turbo • Y abre o menu', X, Y + 75, 19, white, 'center')
-  if (s.training && s.time < 15 && s.time > 1)
+  if (!tracked && s.training && s.time < 15 && s.time > 1)
     txt(
       s.time < 4
         ? 'TREINO  •  ACELERE E PUXE PARA SUBIR'
         : s.time < 9
           ? 'ATRAVESSE O ALVO DOURADO'
-          : 'SIGA OS RIVAIS E DISPARE',
+          : vr
+            ? 'B PERSEGUE  •  SEGURE ' + missileKey() + ' ATÉ TRAVAR E SOLTE'
+            : 'SIGA OS RIVAIS E DISPARE',
       X,
       180,
       19,
@@ -1691,6 +1791,7 @@ function overlay() {
     rect(42, 562 - 250 * gas, 24, gas * 250, cyan)
     txt('POT', 54, 288, 17, white, 'center')
     for (let [n, x, y, r] of [
+      [pilotAssist.id >= 0 ? 'SOLTAR' : 'SEGUIR', W - 236, 290, 48],
       ['TURBO', W - 96, 290, 50],
       ['FOGO', W - 95, 568, 72],
       ['MÍSSIL', W - 240, 562, 57],
@@ -1700,6 +1801,7 @@ function overlay() {
       let down = Object.values(touch).some(
         (t) => t.k === { TURBO: 'turbo', FOGO: 'fire', ITEM: 'use', MÍSSIL: 'aim', TROCAR: 'swap' }[n],
       )
+      if (n === 'SOLTAR') down = true
       g.fillStyle = down ? '#ffce4dc0' : '#051a2eb5'
       g.beginPath()
       g.arc(x, y, r, 0, tau)
@@ -1770,9 +1872,16 @@ function history(p) {
         fx(370, 1100, 0.6, 0.26)
       }
       if ((e.t === 'use' || e.t === 'item') && local) {
-        show(items[e.k])
+        show(
+          e.t === 'use'
+            ? items[e.k] + ' ativado'
+            : e.k === 0
+              ? 'Míssil • segure ' + missileKey() + ' e solte'
+              : items[e.k] + ' equipado',
+        )
         fx(470, 1450, 0.33, 0.2)
       }
+      if (e.t === 'missile' && local) show('Míssil lançado')
       if (e.t === 'missile' && e.k === me) fx(1480, 430, 0.71, 0.48, 'square')
     }
   if (!p.dead && replay) {
@@ -1899,6 +2008,11 @@ function frame() {
         for (let o of s.shots) Object.assign(o, vec(o).addScaledVector(o.v, dt * (o.m ? 430 : 900)))
       }
     }
+    if (p.lock >= 1 && !readyTone) {
+      fx(920, 1530, 0.13, 0.2)
+      if (vr) for (const h of hands) if (h.src?.handedness === (pref.left ? 'right' : 'left')) pulse(h)
+    }
+    readyTone = p.lock >= 1
     history(p)
     if (s.win >= 0) {
       nav('score')

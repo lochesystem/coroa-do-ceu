@@ -2,7 +2,7 @@ import { createServer } from 'node:http'
 import { WebSocketServer } from 'ws'
 import { randomBytes } from 'node:crypto'
 import { create, pilot, step, drop, clamp, names } from './sim.js'
-const http = createServer((req, res) => res.end('Coroa do Céu • 0.7.2 • online'))
+const http = createServer((req, res) => res.end('Coroa do Céu • 0.8.0 • online'))
 const rooms = new Map(),
   wss = new WebSocketServer({ server: http, maxPayload: 2048 }),
   send = (w, v) => {
@@ -85,6 +85,7 @@ wss.on('connection', (w) => {
         let c = {}
         for (let k of ['pitch', 'roll', 'yaw', 'gas']) c[k] = clamp(Number(m.c[k]) || 0)
         for (let k of ['aim', 'use', 'swap', 'cancel', 'fire', 'turbo', 'soft', 'manual']) c[k] = !!m.c[k]
+        if (Number.isInteger(m.c.follow) && m.c.follow >= 0 && m.c.follow < 8) c.follow = m.c.follow
         c.free = m.c.free !== false
         r.cmd[w.i] = c
         w.at = Date.now()

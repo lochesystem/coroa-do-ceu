@@ -1,9 +1,15 @@
 # Coroa do Céu • Twin Tails
-### Alfa 0.7.2
+### Alfa 0.8.0
 
-[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.7.2) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
+[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.8.0) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
 
 Dispute uma única coroa na Baía da Coroa. Decole, atravesse o marcador dourado e sobreviva por cinco minutos. O piloto que acertar o tiro fatal fica com a coroa. O tempo reinicia a cada transferência, exceto quando a sala escolhe **Tempo herdado**. Em caso de colisão fatal a coroa fica livre. Quem cai vê a cena por fora e volta à garagem em cinco segundos.
+
+## Perseguição e armamento • 0.8.0
+
+No Quest, deixe o manche neutro e toque em **B** para seguir o rival visível mais próximo à frente, até 1.200 m. Acelere e atire manualmente. Toque em B de novo ou mova o manche ou leme para assumir o controle. No celular, toque em **SEGUIR**. A assistência desliga se detectar um obstáculo à frente e não desvia por conta própria.
+
+O painel mostra dois espaços independentes. **A** usa o utilitário indicado. Para disparar o míssil, alinhe o alvo a menos de 850 m, segure o **gatilho esquerdo** por cerca de 1,3 s e solte quando aparecer **TRAVADO**. No modo canhoto, use o gatilho direito. A perseguição é opcional. No treino livre você já começa com escudo e míssil.
 
 ## Patrulha da baía • 0.7.2
 
@@ -90,7 +96,8 @@ Os arquivos editáveis ficam em **assets/Jet0.blend** a **Jet3.blend** e **asset
 | Turbo | Segurar Shift | Segurar A | Segurar X |
 | Metralhadora | Clique esquerdo ou F | RT | Gatilho direito |
 | Míssil | Botão direito | LT | Gatilho esquerdo |
-| Utilitário e troca | Espaço e E | RB e X | A e B |
+| Utilitário e troca | Espaço e E | RB e X | A e segurar B na caixa |
+| Perseguir ou voltar ao manual | T | B | Toque curto em B |
 | Câmera | V e Alt para olhar | Y e LB para olhar | Olhar livre, centralização do Quest |
 | Menu | P ou Esc | Start | Y |
 
@@ -104,7 +111,7 @@ O cliente e o servidor integram a orientação em quatérnios e consultam os mes
 
 ## VR sentado
 
-Use navegador WebXR com WebGL 2. Ao entrar, olhe para a frente e use a centralização do Quest se necessário. Abra **Aeronaves → Experimentar cabine**. Ajuste assento e alcance em centímetros. Aproxime os controles das empunhaduras e use grip. Clique no analógico para segurar sem manter o grip pressionado e clique novamente para soltar. As mãos usam o espaço da cabine. O comando não depende do sentido do olhar. As preferências ficam no dispositivo. Quem preferir pode jogar pelos analógicos.
+Use navegador WebXR com WebGL 2. Ao entrar, olhe para a frente e use a centralização do Quest se necessário. Abra **Aeronaves → Experimentar cabine**. Ajuste assento e alcance em centímetros. Aproxime os controles das empunhaduras e use grip. Com a opção de toque habilitada, aperte o grip uma vez para segurar e outra para soltar. As mãos usam o espaço da cabine. O comando não depende do sentido do olhar. As preferências ficam no dispositivo. Quem preferir pode jogar pelos analógicos.
 
 O replay aparece em uma tela estável no hangar em VR. Em Opções é possível pular automaticamente o replay, mudar a mão dominante, reduzir a sensibilidade e manter a rolagem assistida. A pausa online mantém a partida em andamento.
 
