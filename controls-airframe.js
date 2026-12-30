@@ -5,7 +5,8 @@ const rigs = new WeakMap()
 function rig(root) {
   const parts = []
   root.traverse((node) => {
-    const { hinge, control, side } = node.userData
+    const { hinge, control, side, fan } = node.userData
+    if (fan) parts.push({ node, control: 'Fan', side: fan })
     if (hinge) parts.push({ node, control, side, axis: new Vector3(...hinge).normalize() })
   })
   rigs.set(root, parts)
@@ -18,6 +19,9 @@ export function pose(root, state) {
   for (const { node, control, side, axis } of rigs.get(root) || rig(root)) {
     let angle = 0
     switch (control) {
+      case 'Fan':
+        node.rotation.z = side * (state.spin ?? 0)
+        continue
       case 'Flap':
         angle = 23 * flap
         break
@@ -44,7 +48,7 @@ export function pose(root, state) {
 export function actuators(j) {
   const previous = new Quaternion(),
     delta = new Quaternion()
-  const state = { bank: 0, pitch: 0, yaw: 0, flap: 0 }
+  const state = { bank: 0, pitch: 0, yaw: 0, flap: 0, spin: 0 }
   let last
   return (q, speed, time, cmd) => {
     if (time === last) return state
@@ -56,6 +60,9 @@ export function actuators(j) {
     delta.copy(previous).invert().multiply(q)
     previous.copy(q)
     const rate = reset ? 0 : (delta.w < 0 ? -2 : 2) / dt
+    // Integrate angular travel. Keep each step under half a vane pitch to avoid reverse strobing.
+    if (!reset)
+      state.spin = (state.spin + Math.min(0.21, dt * (1.25 + 4.8 * Math.min(speed / 300, 1)))) % (2 * Math.PI)
     const turn = roll[j] / 135
     const response = reset ? 1 : 1 - Math.exp(-dt * (j === 2 ? 9 : 15))
     const authority = 1 - 0.28 * MathUtils.smoothstep(speed, 155, 315)
@@ -72,10 +79,11 @@ export function actuators(j) {
 }
 
 // Stagger the ground crew's control check so each axis is easy to inspect.
-export function checkSurfaces(root, t) {
-  const phase = t % 9
+export function checkSurfaces(root, t, check = true) {
+  const phase = check ? t % 9 : 0
   const sweep = (start) => Math.sin(2 * Math.PI * clamp((phase - start) / 2, 0, 1))
   pose(root, {
+    spin: t * 1.25,
     bank: sweep(0),
     pitch: sweep(2),
     yaw: sweep(4),

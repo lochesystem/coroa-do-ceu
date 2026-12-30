@@ -3,14 +3,14 @@ import * as T from 'three'
 const plume = new T.CylinderGeometry(0.12, 1, 1, 16, 56, true)
 plume.translate(0, 0.5, 0).rotateX(Math.PI / 2)
 export function nozzle(engine, bloom, j) {
-  const radius = [0.57, 0.483, 0.59, 0.43][j]
+  const radius = [0.57, 0.483, 0.54, 0.43][j]
   const glow = new T.Sprite(
     new T.SpriteMaterial({ map: bloom, color: 0xff9940, blending: T.AdditiveBlending, depthWrite: false }),
   )
   glow.position.z = 0.22
   glow.scale.setScalar(radius * 8)
   const core = new T.Mesh(
-    new T.SphereGeometry(radius * 0.84, 16, 8),
+    new T.SphereGeometry(radius * 0.24, 16, 8),
     new T.MeshBasicMaterial({ color: 0xfff9cd }),
   )
   core.scale.z = 0.55
@@ -54,8 +54,9 @@ export function nozzle(engine, bloom, j) {
     const power = Math.min(1, speed / 205)
     jet.material.uniforms.tick.value = t
     jet.material.uniforms.burn.value = burning ? 1 : 0
+    jet.visible = speed > 10 || burning
     jet.scale.z = (burning ? 9.4 : 1.6 + 4.3 * power) * (0.98 + 0.025 * Math.sin(t * 42))
-    glow.material.opacity = burning ? 0.84 : 0.33 + power * 0.29
+    glow.material.opacity = burning ? 0.74 : 0.11 + power * 0.17
     glow.scale.setScalar(radius * (burning ? 6.6 : 5))
   }
 }

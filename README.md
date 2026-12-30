@@ -1,9 +1,17 @@
 # Coroa do Céu • Twin Tails
-### Alfa 0.15.0
+### Alfa 0.16.0
 
-[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.15.0) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
+[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.16.0) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
 
 Dispute uma única coroa na Baía da Coroa. Decole, atravesse o marcador dourado e sobreviva por cinco minutos. O piloto que acertar o tiro fatal fica com a coroa. O tempo reinicia a cada transferência, exceto quando a sala escolhe **Tempo herdado**. Em caso de colisão fatal a coroa fica livre. Quem cai vê a cena por fora e volta à garagem em cinco segundos.
+
+## Turbinas e encaixes • 0.16.0
+
+[Condor com motores traseiros](docs/condor-0160.jpg)
+
+A Condor ganhou dois motores elevados na parte traseira da fuselagem, com entradas de ar livres e suportes próprios. Os quatro aviões têm rotores de 13 pás na saída. A Condor também tem rotores nas entradas. A rotação visual aumenta com a velocidade e é limitada para reduzir a impressão de giro invertido. O brilho foi reduzido em voo normal para preservar a leitura das pás.
+
+Depois de gerar os modelos, execute `blender -b --python-exit-code 1 -P tools/clearance.py` para verificar interseções entre peças móveis e a estrutura fixa, e também entre pares de peças móveis. O teste usa posições discretas e não detecta sobreposição entre peças fixas da mesma malha. Execute `node airframe-test.mjs` para conferir eixos, rotações e alinhamento dos efeitos de propulsão.
 
 ## Superfícies móveis • 0.15.0
 

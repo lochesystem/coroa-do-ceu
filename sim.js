@@ -510,7 +510,7 @@ export const airframes = [
   },
   {
     tip: [7.45, 0.105, 0.85],
-    engine: [2.04, 0.86, 3.39],
+    engine: [1.63, 1.42, 4.31],
     nose: 6.13,
     wing: [4.5, 0.15, -0.4],
     fin: [3.23, 1.93, 4.22],
@@ -521,7 +521,7 @@ export const airframes = [
     engine: [1.34, 0.11, 3.63],
     nose: 7.08,
     wing: [3.5, 0.15, 0.63],
-    fin: [5.31, 0.93, 2.47],
+    fin: [4.88, 0.93, 2.47],
     gun: 2.1,
   },
 ]
@@ -538,7 +538,7 @@ export const probes = airframes.map(({ tip, engine, nose, wing, fin }, i) => [
       engine,
       ...(i === 2
         ? [
-            [2.04, 1.74, 0.1],
+            [1.63, 2.22, 1.65],
             [5.27, -0.865, -0.25],
           ]
         : i === 0

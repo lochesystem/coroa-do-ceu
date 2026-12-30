@@ -465,7 +465,7 @@ async function boot() {
     Promise.all(
       ['Jet', 'Cabin'].flatMap((n) =>
         [0, 1, 2, 3].map(async (j) => {
-          const version = n === 'Cabin' && j !== 1 ? '0111' : n === 'Jet' ? '0150' : '0110'
+          const version = n === 'Cabin' && j !== 1 ? '0111' : n === 'Jet' ? '0160' : '0110'
           return (await loader.loadAsync('assets/' + n + j + '.glb?v=' + version)).scene
         }),
       ),
@@ -502,7 +502,7 @@ async function boot() {
     let visual = model[j].clone()
     visual.position.set(0, -1.23, [1.52, 2.21, 1.9, 1.62][j])
     visual.traverse((m) => {
-      if (!m.isMesh || m.userData.hinge) return
+      if (!m.isMesh || m.userData.hinge || m.userData.fan) return
       let geo = m.geometry.clone(),
         v = geo.attributes.position,
         index = []
@@ -2556,7 +2556,7 @@ function frame() {
   showcase.visible = !active && !cal && !on('arenas')
   cabin.visible = !!inside
   const display = on('jets')
-  if (display) checkSurfaces(showcase.children[0], tm)
+  if (showcase.visible) checkSurfaces(showcase.children[0], tm, display)
   // The local shutter reopens on respawn. Other pilots retain an unobstructed runway.
   const opening = display || (!active && cal)
     ? 0

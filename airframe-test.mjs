@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { Quaternion, Vector3 } from 'three'
+import { airframes } from './sim.js'
 import { actuators, pose, checkSurfaces } from './controls-airframe.js'
 for (let j = 0; j < 4; j++) {
   const file = readFileSync('assets/Jet' + j + '.glb')
@@ -23,6 +24,17 @@ for (let j = 0; j < 4; j++) {
   }
   assert.equal(copy.getObjectByName('RudderR').quaternion.y, 0)
   for (let i = 1; i <= 120; i++) pose(scene, drive(q, 190, -1 + i / 60, { roll: 0, pitch: 1, yaw: 0 }))
+  const fans = scene.children.filter((o) => o.userData.fan)
+  assert.equal(fans.length, [1, 2, 4, 2][j])
+  for (const fan of fans) {
+    assert.ok(Math.abs(fan.quaternion.z) > 0.01)
+    if (fan.name.startsWith('RotorAft')) {
+      const [x, y, z] = airframes[j].engine
+      assert.ok(Math.abs(Math.abs(fan.position.x) - x) < 1e-5)
+      assert.ok(Math.abs(fan.position.y - y) < 1e-5)
+      assert.ok(z > fan.position.z && z - fan.position.z < 0.13)
+    }
+  }
   assert.ok(state.flap < 0.01 && state.bank < 0.001)
   assert.ok(node(j === 3 ? 'ElevonR' : 'ElevatorR').quaternion.x < 0)
   if (!j) assert.ok(node('CanardR').quaternion.x > 0)
