@@ -1,4 +1,4 @@
-import { clamp, move, rot, orient, track, dist } from './sim.js'
+import { clamp, move, rot, orient, groundVelocity, dist } from './sim.js'
 
 // Clock values are seconds. Never feed client timestamps into server physics.
 export function flightLink() {
@@ -66,7 +66,20 @@ export function flightLink() {
         continue
       pose(p, a)
       if (p.i === me && predicted.vx != null) {
-        for (const key of ['vx', 'vy', 'vz', 'alpha', 'beta', 'speed', 'omega']) p[key] = predicted[key]
+        for (const key of [
+          'vx',
+          'vy',
+          'vz',
+          'alpha',
+          'beta',
+          'speed',
+          'omega',
+          'wx',
+          'wy',
+          'wz',
+          'weatherTime',
+        ])
+          p[key] = predicted[key]
       }
     }
   }
@@ -90,9 +103,9 @@ export function flightLink() {
         advance(a, c, delta)
         advance(p, c, delta)
       } else {
-        forward = track(a)
-        drift(p, forward, a.speed * delta)
-        offset = age * a.speed
+        forward = groundVelocity(a)
+        drift(p, forward, delta)
+        offset = age
       }
       p.x += (a.x + (forward?.x ?? 0) * offset - p.x) * gain
       p.y += (a.y + (forward?.y ?? 0) * offset - p.y) * gain

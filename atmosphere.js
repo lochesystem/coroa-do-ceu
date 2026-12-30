@@ -27,6 +27,7 @@ export function cumulus(scene, map) {
   geo.instanceCount = centers.length / 3
   const uniforms = {
     arena: { value: 0 },
+    inside: { value: 0 },
     atlas: { value: map },
     time: { value: 0 },
     eye: { value: new T.Vector3() },
@@ -52,7 +53,7 @@ export function cumulus(scene, map) {
  gl_Position=projectionMatrix*viewMatrix*vec4(v,1.);
  }`,
     fragmentShader: `
- uniform float arena;uniform sampler2D atlas;varying vec2 card;varying vec2 tex;varying vec3 dir;varying float opacity;
+ uniform float arena,inside;uniform sampler2D atlas;varying vec2 card;varying vec2 tex;varying vec3 dir;varying float opacity;
  void main(){
  vec4 c=texture2D(atlas,tex);
  vec2 border=min(card,1.-card);
@@ -60,14 +61,15 @@ export function cumulus(scene, map) {
  vec3 d=normalize(dir);float sun=max(0.,dot(d,normalize(vec3(.32,.23,-.89))));
  c.rgb=mix(c.rgb,vec3(.93,.84,.83),.16)+vec3(.3,.12,-.06)*pow(sun,7.);
  if(arena>.5)c.rgb*=arena>1.5?vec3(.99,.64,.53):vec3(.73,.85,.99);
- gl_FragColor=linearToOutputTexel(sRGBTransferEOTF(vec4(c.rgb,c.a*opacity*.94*(1.-smoothstep(.972,1.,sun)))));
+ gl_FragColor=linearToOutputTexel(sRGBTransferEOTF(vec4(c.rgb,c.a*opacity*.94*(1.-smoothstep(.02,.78,inside))*(1.-smoothstep(.972,1.,sun)))));
  }`,
   })
   const deck = new T.Mesh(geo, mat)
   deck.frustumCulled = false
   deck.renderOrder = -10
   scene.add(deck)
-  return (t, eye, arena) => {
+  return (t, eye, arena, inside = 0) => {
+    uniforms.inside.value = inside
     uniforms.arena.value = arena
     uniforms.time.value = t
     uniforms.eye.value.copy(eye)

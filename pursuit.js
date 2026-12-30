@@ -1,3 +1,4 @@
+import { obscured } from './weather.js'
 import { clear, dir, dist, rot, vec, clamp, ships, roll } from './sim.js'
 import { fleetAt } from './patrol.js'
 
@@ -36,7 +37,7 @@ export function pursuit() {
         if (!eligible(q)) continue
         const distance = dist(q, p)
         if (distance < 48 || distance >= nearest || forward.dot(vec(q).sub(p).normalize()) < 0.5) continue
-        if (!clear(p, q, fleet, s.arena)) continue
+        if (!clear(p, q, fleet, s.arena) || obscured(p, q, s.time, s.arena)) continue
         nearest = distance
         id = q.i
         previousDeaths = q.deaths
@@ -47,7 +48,7 @@ export function pursuit() {
     if (!eligible(q) || q.deaths !== previousDeaths || dist(p, q) > 1500) return stop('Alvo perdido')
     const local = vec(q).sub(p).applyQuaternion(rot(p).invert())
     if (local.z >= 0 || local.length() < 38) return stop('Voo manual • alvo passou')
-    if (!clear(p, q, fleet, s.arena)) return stop('Alvo encoberto')
+    if (!clear(p, q, fleet, s.arena) || obscured(p, q, s.time, s.arena)) return stop('Alvo encoberto')
     const ahead = vec(p).addScaledVector(forward, Math.max(85, p.speed * 0.86))
     ahead.y -= 8
     if (ahead.length() > 3560 || !clear(p, ahead, fleet, s.arena))

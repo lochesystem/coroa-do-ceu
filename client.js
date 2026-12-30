@@ -1,3 +1,4 @@
+import { obscured } from './weather.js'
 import { actuators, pose, checkSurfaces } from './controls-airframe.js'
 import { cargo } from './service-art.js'
 import { workshop, shutterOpening } from './workshop.js'
@@ -34,6 +35,7 @@ import {
   clear,
   dir,
   track,
+  groundVelocity,
   dist,
   create,
   pilot,
@@ -474,7 +476,7 @@ async function boot() {
     loader.loadAsync('assets/Lanca.glb?v=071'),
   ])
   drawShots = ordnance(scene, missile.scene, bloom)
-  sky = world(scene, assets)
+  sky = world(scene, assets, mobile || /OculusBrowser|Quest|Android/i.test(navigator.userAgent))
   drawView = cinema(R, scene, cam)
   service = workshop(scene, assets)
   model = all.slice(0, 4)
@@ -2075,6 +2077,18 @@ function combat(p, inside) {
     }
     if (Math.abs(p.load - 1) > 0.35) txt(p.load.toFixed(1) + ' G', center + 52, cy - 36, 16, gold)
   }
+  if (p.wx != null && !p.dead && p.age > 3 && !s.trial) {
+    const cross = new V(p.wx, p.wy, p.wz).applyQuaternion(rot(p).invert()).x
+    if (Math.abs(cross) > 1.5 || p.wake > 0.3 || p.wy > 1.6) {
+      const label =
+        p.wake > 0.3
+          ? 'ESTEIRA'
+          : p.wy > 1.6
+            ? 'CORRENTE ↑'
+            : 'VENTO ' + (cross < 0 ? '← ' : '→ ') + Math.round(Math.abs(cross) * 3.6) + ' km/h'
+      txt(label, center, cy + 53, 15, p.wake > 0.3 ? gold : white, 'center')
+    }
+  }
   if (command.aim && p.miss) {
     const msg =
       p.lock >= 1
@@ -2108,6 +2122,7 @@ function combat(p, inside) {
   txt(fmt(s.left), X + 167, 47, 30, white, 'right')
   const tracked = s.planes[pilotAssist.id]
   let marker = (a, k, label) => {
+    if (!k && a.j != null && obscured(p, a, s.time, s.arena)) return
     let v = vec(a).sub(p).applyQuaternion(rot(p).invert())
     if (!inside)
       v.applyQuaternion(camRig.quaternion.clone().invert())
@@ -2177,10 +2192,10 @@ function combat(p, inside) {
             best = dot
           }
         }
-    if (target) {
+    if (target && !obscured(p, target, s.time, s.arena)) {
       let future = vec(target)
         .sub(p)
-        .addScaledVector(track(target), (target.speed * dist(target, p)) / 900)
+        .addScaledVector(groundVelocity(target), dist(target, p) / 900)
         .applyQuaternion(rot(p).invert())
       if (!inside) future.sub(cam.position).applyQuaternion(cam.quaternion.clone().invert())
       let f = inside ? 994 : H / (2 * Math.tan((cam.fov * Math.PI) / 360))

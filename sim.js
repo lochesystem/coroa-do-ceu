@@ -1,3 +1,4 @@
+import { wind, wakeStrength, obscured } from './weather.js'
 import { advanceAir, motion, storeVelocity } from './aero.js'
 import { arenaId, altitude } from './arenas.js'
 import { fleetAt } from './patrol.js'
@@ -18,7 +19,9 @@ export const clamp = (x, l = -1, h = 1) => Math.max(l, Math.min(h, x)),
       : new Quaternion().setFromEuler(new Euler(p.pitch, p.yaw, p.bank, 'YXZ')),
   vec = (p) => new V(p.x, p.y, p.z),
   dir = (p) => new V(0, 0, -1).applyQuaternion(rot(p)),
-  track = (p) => motion(p)?.normalize() ?? dir(p),
+  groundVelocity = (p) =>
+    (motion(p) ?? dir(p).multiplyScalar(p.speed)).add(new V(p.wx || 0, p.wy || 0, p.wz || 0)),
+  track = (p) => (p.speed ? groundVelocity(p).normalize() : dir(p)),
   dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
 export const spawn = (i) => ({
   x: 3200 * Math.sin((i * tau) / 8),
@@ -362,6 +365,12 @@ export function pilot(i, j, name, bot = false) {
     pitch: 0,
     bank: 0,
     speed: 0,
+    wx: 0,
+    wy: 0,
+    wz: 0,
+    wake: 0,
+    weatherTime: null,
+    region: 0,
     vx: null,
     vy: 0,
     vz: 0,
@@ -468,7 +477,7 @@ function ai(s, p, fleet) {
   let d = dist(p, b),
     f = dir(p),
     v = vec(b).sub(p)
-  if (!king && b.speed) v.addScaledVector(track(b), (b.speed * d) / 900)
+  if (!king && b.speed) v.addScaledVector(groundVelocity(b), d / 900)
   let e = wrap(Math.atan2(-v.x, -v.z) - p.yaw),
     pitch = Math.atan2(v.y, Math.hypot(v.x, v.z))
   for (let i = 1; i <= 5; i++) {
@@ -480,6 +489,7 @@ function ai(s, p, fleet) {
     !king &&
     s.king >= 0 &&
     d < 950 &&
+    !obscured(p, b, s.time, s.arena) &&
     f.dot(v.normalize()) > 0.982 &&
     Math.sin(s.time * 3 + p.i * 8) > 0.05
   return {
@@ -625,8 +635,13 @@ export function move(p, c, dt) {
         p.pitch = Math.min(0.105, p.pitch + dt * 0.43)
     }
   }
-  let path = track(p),
-    pos = vec(p).addScaledVector(path, p.speed * dt),
+  if (p.weatherTime != null) {
+    p.weatherTime += dt
+    if (p.q || p.bot) wind(p, p.weatherTime, p.region, ground)
+  }
+  const velocity = groundVelocity(p)
+  let path = velocity.clone().normalize(),
+    pos = vec(p).addScaledVector(velocity, dt),
     len = pos.length(),
     n = pos.clone().normalize(),
     out = n.dot(path)
@@ -637,7 +652,7 @@ export function move(p, c, dt) {
     if (p.q) {
       const before = rot(p)
       orient(p, rot({ ...p, q: null }))
-      storeVelocity(p, path.multiplyScalar(p.speed).applyQuaternion(rot(p).multiply(before.invert())))
+      storeVelocity(p, motion(p).applyQuaternion(rot(p).multiply(before.invert())))
     }
     if (!p.bot && p.y < 2800) n.setY(0).normalize()
     pos.addScaledVector(n, -out * u * p.speed * dt)
@@ -653,6 +668,9 @@ export function step(s, cmd, dt = 1 / 60) {
   let cap = 1e9,
     who = -1
   if (s.king < 0 && s.time - s.drop > 15) s.crown = center()
+  const leaders = s.planes
+    .filter((p) => !p.out && !p.dead && p.speed > 90)
+    .map((p) => ({ i: p.i, x: p.x, y: p.y, z: p.z, f: track(p) }))
   for (let box of s.boxes) box.cd = Math.max(0, box.cd - dt)
   for (let p of s.planes) {
     if (p.out) continue
@@ -669,6 +687,9 @@ export function step(s, cmd, dt = 1 / 60) {
     let c = p.bot ? ai(s, p, fleet) : cmd[p.i] || {},
       prev = vec(p),
       before = rot(p)
+    p.weatherTime = s.time - dt
+    p.region = s.arena
+    p.wake = wakeStrength(p, leaders)
     move(p, c, dt)
     if (impact(p, prev, before, fleet, s.arena)) {
       death(s, p, -1, 'Impacto')
@@ -733,7 +754,7 @@ export function step(s, cmd, dt = 1 / 60) {
           dist(p, q) < 850
         ) {
           let dot = f.dot(vec(q).sub(p).normalize())
-          if (dot > best && clear(p, q, fleet, s.arena)) {
+          if (dot > best && clear(p, q, fleet, s.arena) && !obscured(p, q, s.time, s.arena)) {
             best = dot
             tgt = q.i
           }
@@ -755,7 +776,8 @@ export function step(s, cmd, dt = 1 / 60) {
       !locked.protect &&
       dist(p, locked) < 850 &&
       f.dot(vec(locked).sub(p).normalize()) > 0.94 &&
-      clear(p, locked, fleet, s.arena)
+      clear(p, locked, fleet, s.arena) &&
+      !obscured(p, locked, s.time, s.arena)
     if (p.heat < 0.28) p.hot = false
     let gun = c.fire && !p.hot && !p.cool
     if (m || gun) {

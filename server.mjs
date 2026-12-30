@@ -6,7 +6,7 @@ import { create, pilot, step, drop, clamp, names } from './sim.js'
 // Prepare terrain before accepting pilots so opening a new arena never stalls a live room.
 terrainField(1)
 terrainField(2)
-const http = createServer((req, res) => res.end('Coroa do Céu • 0.17.0 • online'))
+const http = createServer((req, res) => res.end('Coroa do Céu • 0.18.0 • online'))
 const rooms = new Map(),
   wss = new WebSocketServer({ server: http, maxPayload: 2048 }),
   encode = (v) => JSON.stringify(v, (k, v) => (typeof v === 'number' ? Math.round(v * 10000) / 10000 : v)),

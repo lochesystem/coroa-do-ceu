@@ -50,7 +50,10 @@ for (const course of [0, 1, 2].flatMap(circuit)) {
     let mid
     while (!r.done && s.time < 200) {
       const g = course.gates[r.index],
-        v = vec(g).sub(p).applyQuaternion(rot(p).invert())
+        v = vec(g)
+          .sub(p)
+          .addScaledVector({ x: p.wx, y: p.wy, z: p.wz }, (-1.15 * dist(g, p)) / Math.max(68, p.speed))
+          .applyQuaternion(rot(p).invert())
       raceStep(s, {
         free: true,
         gas: 1,

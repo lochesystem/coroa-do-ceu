@@ -1,9 +1,19 @@
 # Coroa do Céu • Twin Tails
-### Alfa 0.17.0
+### Alfa 0.18.0
 
-[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.17.0) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
+[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.18.0) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
 
 Dispute uma única coroa na Baía da Coroa. Decole, atravesse o marcador dourado e sobreviva por cinco minutos. O piloto que acertar o tiro fatal fica com a coroa. O tempo reinicia a cada transferência, exceto quando a sala escolhe **Tempo herdado**. Em caso de colisão fatal a coroa fica livre. Quem cai vê a cena por fora e volta à garagem em cinco segundos.
+
+## Atmosfera viva • 0.18.0
+
+Os 48 bancos de nuvens e neblina se deslocam com o relógio da partida nas três arenas. Na baía, passe sob a ponte para ver a névoa marítima. Suba a 1.500 m para observar a cobertura por cima. As aberturas mudam durante o voo. O vento varia com posição e altura. O indicador mostra a componente lateral em relação à cabine. O marcador dourado acompanha a trajetória em relação ao solo. A velocidade do painel continua sendo relativa ao ar.
+
+O vento perde força perto do chão e durante a saída automática. As encostas expostas geram correntes ascendentes. Rajadas e a esteira atrás de outro piloto desviam mais a Andorinha que a Condor. A esteira aproxima os últimos 205 m pela direção atual do líder. O sistema não desloca a câmera do headset.
+
+Uma coluna de nuvem densa interrompe a perseguição e a aquisição de alvos. A coroa continua sinalizada e um míssil lançado mantém a orientação. O jogo estima a visibilidade com volumes suaves, sem depender da qualidade gráfica local. Não há chuva nem relâmpagos.
+
+O arquivo de densidade e iluminação é gerado por `python tools/cloud-volume.py` com NumPy e SciPy. A renderização usa um lote de volumes, até seis amostras por raio em celulares e Quest e onze em desktop. Sombras no terreno e no oceano usam a projeção aproximada dos bancos. Execute `node weather-test.mjs`, `node trials-test.mjs` e, com o servidor ativo, `node testflight.mjs`. O piloto dos testes de circuito calcula a correção de vento até o próximo aro. Os critérios de pontuação permanecem os mesmos.
 
 ## Física de voo • 0.17.0
 

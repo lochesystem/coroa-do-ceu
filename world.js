@@ -1,3 +1,4 @@
+import { cloudscape } from './cloudscape.js'
 import { dress } from './service-art.js'
 import { landscape } from './landscape.js'
 import { cumulus } from './atmosphere.js'
@@ -7,11 +8,15 @@ export async function loadBay(loader) {
   const kit = {}
   const clouds = new T.TextureLoader().loadAsync('assets/bay/Cumulus.webp?v=060')
   await Promise.all(
-    ['Baia', 'Ponte', 'Mata', 'Base', 'Workshop', 'Cidade', 'Relevo'].map(async (name) => {
-      const response = await fetch('assets/bay/' + name + '.bin?v=060')
+    ['Baia', 'Ponte', 'Mata', 'Base', 'Workshop', 'Cidade', 'Relevo', 'Clouds3D'].map(async (name) => {
+      const response = await fetch('assets/bay/' + name + '.bin?v=' + (name === 'Clouds3D' ? '0180' : '060'))
       if (!response.ok) throw Error('Baía / ' + name + ' ' + response.status)
       const buf = new Uint8Array(await response.arrayBuffer())
       const bytes = buf[0] === 31 ? gunzipSync(buf) : buf
+      if (name === 'Clouds3D') {
+        kit.volume = bytes
+        return
+      }
       const raw = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length)
       if (name === 'Relevo') {
         kit.relief = raw
@@ -108,7 +113,9 @@ export function mesh(g, geo, c, x = 0, y = 0, z = 0, X = 1, Y = X, Z = X) {
   m.scale.set(X, Y, Z)
   return m
 }
-export function world(scene, assets) {
+export function world(scene, assets, lite = false) {
+  const air = cloudscape(scene, assets.volume, lite),
+    mistColor = new T.Color()
   dress(assets.Hangar)
   const sun = new T.DirectionalLight(0xffd89e, 3.2)
   sun.name = 'Sun'
@@ -183,10 +190,10 @@ export function world(scene, assets) {
       new T.ShaderMaterial({
         side: T.BackSide,
         depthWrite: false,
-        uniforms: { arena: { value: 0 }, time: { value: 0 } },
+        uniforms: { ...air.uniforms, arena: { value: 0 }, time: { value: 0 } },
         vertexShader:
           'varying vec3 v; void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-        fragmentShader: `varying vec3 v;uniform float arena,time;
+        fragmentShader: `uniform vec4 front;uniform vec3 airTint; varying vec3 v;uniform float arena,time;
  float hash(vec2 p){return fract(sin(dot(p,vec2(37.13,85.21)))*2345.12);}
  float n(vec2 p){vec2 i=floor(p),u=fract(p);u=u*u*(3.-2.*u);return mix(mix(hash(i),hash(i+vec2(1,0)),u.x),mix(hash(i+vec2(0,1)),hash(i+1.),u.x),u.y);}
  void main(){
@@ -227,13 +234,13 @@ export function world(scene, assets) {
  float ray=n(off.xy*16./max(.001,length(off.xy)));
  c+=gold*((.29+.1*ray)*pow(l,9.)+.38*pow(l,110.)+.9*pow(l,1800.))+smoothstep(.99955,.99972,l);
  vec3 haze=arena>1.5?vec3(.84,.49,.38):arena>.5?vec3(.53,.76,.87):vec3(.65,.72,.82);
- c=mix(haze,c,smoothstep(-.063,.017,d.y));
+ c=mix(haze,c,smoothstep(-.063,.017,d.y)); c=mix(c,airTint,smoothstep(.03,.82,front.w));
  gl_FragColor=linearToOutputTexel(sRGBTransferEOTF(vec4(c,1.)));}`,
       }),
     )
   // Let opaque geometry reject covered sky pixels before shading them.
   sky.renderOrder = 2
-  const updateOcean = ocean(scene),
+  const updateOcean = ocean(scene, air.uniforms),
     updateClouds = cumulus(scene, assets.clouds)
   const geo = new T.BufferGeometry()
   const raw = assets.relief,
@@ -321,6 +328,7 @@ export function world(scene, assets) {
   stoneNormals.magFilter = T.LinearFilter
   stoneNormals.needsUpdate = true
   terrain.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, air.uniforms)
     shader.uniforms.stoneNormals = { value: stoneNormals }
     shader.uniforms.bayShade = { value: shadowMapBay }
     shader.uniforms.grain = { value: grain }
@@ -331,7 +339,7 @@ export function world(scene, assets) {
         '#include <begin_vertex>\n loc=position;slopeY=normal.y;',
       )
     shader.fragmentShader =
-      'varying vec3 loc;varying float slopeY;uniform sampler2D grain;uniform sampler2D bayShade;uniform sampler2D stoneNormals;\n' +
+      'uniform sampler2D cloudShade;uniform vec4 front;varying vec3 loc;varying float slopeY;uniform sampler2D grain;uniform sampler2D bayShade;uniform sampler2D stoneNormals;\n' +
       shader.fragmentShader.replace(
         '#include <color_fragment>',
         `
@@ -355,6 +363,7 @@ export function world(scene, assets) {
  vec3 grass=mix(vec3(.012,.061,.045),vec3(.31,.47,.07),smoothstep(.21,.82,moss.b+grit));
  vec3 rock=mix(stone,grass,green);
  diffuseColor.rgb*=mix(vec3(.89,.63,.35),rock,smoothstep(1.,16.,loc.y+moss.g*9.))*(.82+pebble.b*.36);
+ diffuseColor.rgb*=1.-texture2D(cloudShade,(loc.xz-front.xy)/9000.+.5).r*(.13+.24*front.z);
  diffuseColor.rgb*=texture2D(bayShade,loc.xz/7200.+.5).rgb;
  `,
       )
@@ -463,9 +472,16 @@ export function world(scene, assets) {
       scene.fog.density = [0.00031, 0.00027, 0.00033][arena]
       sky.material.uniforms.arena.value = arena
     }
-    sky.material.uniforms.time.value = t
+    const clock = shipTime ?? t
+    const inside = air.update(clock, eye, arena)
+    scene.fog.density = [0.00031, 0.00027, 0.00033][arena] + inside * 0.008
+    scene.fog.color
+      .setHex([0xbac4e1, 0x9ac9e0, 0xc98a79][arena])
+      .lerp(mistColor.copy(air.uniforms.airTint.value).convertSRGBToLinear(), inside)
+    sun.intensity = 3.2 * (1 - 0.62 * inside)
+    sky.material.uniforms.time.value = clock
     updateOcean(t, eye, boats, planes, fleet, shipTime, arena)
-    updateClouds(t, eye, arena)
+    updateClouds(clock, eye, arena, inside)
     dome.material.uniforms.time.value = t
     if (!arena) updateForest(eye)
     sky.position.copy(eye)

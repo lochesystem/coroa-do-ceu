@@ -141,7 +141,7 @@ void main(){
  gl_Position=projectionMatrix*viewMatrix*vec4(worldPos,1.);
 }`
 const fragmentShader = `
-uniform sampler2D coast,detail;uniform float arena;
+uniform sampler2D cloudShade;uniform vec4 front;uniform vec3 airTint;uniform sampler2D coast,detail;uniform float arena;
 uniform float time;
 uniform vec4 vessels[6];
 uniform vec2 washData[6];
@@ -242,9 +242,11 @@ void main(){
  color=mix(color,vec3(.82,.975,1.)+grain*.18,foam);
  color=mix(color,vec3(.015,.066,.107),contact*.8);
  color*=1.-shadow*.41;
+ color*=1.-texture2D(cloudShade,(p-front.xy)/9000.+.5).r*(.12+.23*front.z);
+ color=mix(color,airTint,1.-exp(-pow(.008*d*front.w,2.)));
  gl_FragColor=linearToOutputTexel(sRGBTransferEOTF(vec4(mix(color,arena>1.5?vec3(.84,.49,.38):arena>.5?vec3(.53,.76,.87):vec3(.65,.72,.82),smoothstep(530.,4680.,d)),1.)));
 }`
-export function ocean(scene) {
+export function ocean(scene, air = {}) {
   // Keep the fine part of the grid under the viewer, shared by both eyes.
   const grid = new T.PlaneGeometry(2, 2, 192, 192),
     pos = grid.attributes.position
@@ -254,6 +256,7 @@ export function ocean(scene) {
   for (let i = 0; i < pos.count; i++) pos.setXY(i, grow(pos.getX(i)), grow(pos.getY(i)))
   const coasts = [coastMap(heights, stride, spacing)]
   const uniforms = {
+    ...air,
     arena: { value: 0 },
     time: { value: 0 },
     centre: { value: new T.Vector2() },

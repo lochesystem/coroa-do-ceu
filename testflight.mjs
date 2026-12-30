@@ -32,7 +32,24 @@ function join(code) {
     )
     if (t < 3.6) return
     assert.ok(!p.dead && !b.dead)
-    const state = JSON.stringify([p.q, p.vx, p.vy, p.vz, p.load, p.nitro, p.turbo, b.nitro])
+    assert.ok(Math.abs(p.weatherTime - t) < 0.0002 && p.region === m.s.arena)
+    assert.ok(Number.isFinite(p.wx + p.wy + p.wz))
+    if (t > 5.5) assert.ok(Math.abs(p.wx) + Math.abs(p.wz) > 0.3)
+    const state = JSON.stringify([
+      p.weatherTime,
+      p.wx,
+      p.wy,
+      p.wz,
+      p.wake,
+      p.q,
+      p.vx,
+      p.vy,
+      p.vz,
+      p.load,
+      p.nitro,
+      p.turbo,
+      b.nitro,
+    ])
     if (seen.has(t)) {
       assert.equal(seen.get(t), state)
       samples++
