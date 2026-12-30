@@ -1,3 +1,4 @@
+import { actuators, pose, checkSurfaces } from './controls-airframe.js'
 import { cargo } from './service-art.js'
 import { workshop, shutterOpening } from './workshop.js'
 import { studio } from './clip.js'
@@ -315,6 +316,7 @@ function equip(i, j) {
   a.j = j
   a.hull.clear()
   a.fire.clear()
+  a.controls = actuators(j)
   a.hull.add(model[j].clone())
   a.mist = mesh(
     a.hull,
@@ -463,7 +465,7 @@ async function boot() {
     Promise.all(
       ['Jet', 'Cabin'].flatMap((n) =>
         [0, 1, 2, 3].map(async (j) => {
-          const version = n === 'Cabin' && j !== 1 ? '0111' : '0110'
+          const version = n === 'Cabin' && j !== 1 ? '0111' : n === 'Jet' ? '0150' : '0110'
           return (await loader.loadAsync('assets/' + n + j + '.glb?v=' + version)).scene
         }),
       ),
@@ -500,7 +502,7 @@ async function boot() {
     let visual = model[j].clone()
     visual.position.set(0, -1.23, [1.52, 2.21, 1.9, 1.62][j])
     visual.traverse((m) => {
-      if (!m.isMesh) return
+      if (!m.isMesh || m.userData.hinge) return
       let geo = m.geometry.clone(),
         v = geo.attributes.position,
         index = []
@@ -2431,13 +2433,19 @@ function playback() {
   replayCam.lookAt(vec(v).add(new V(0, v.dead ? Math.min(7, (elapsed - 2.65) * 5) : 0, 0)))
   return { ...a, planes, fleet, time: stamp }
 }
-function renderActors(data, t, hide) {
+function renderActors(data, t, hide, cmd, flightTime) {
   for (let p of data.planes) {
     let a = actors[p.i]
     equip(p.i, p.j)
     a.root.position.copy(p)
     a.root.quaternion.copy(rot(p))
     a.root.visible = !(p.dead || p.out || (hide && p.i === me))
+    if (!p.dead && !p.out) {
+      const local = p.i === me
+      const controls = a.controls(a.root.quaternion, p.speed, flightTime, local ? cmd : null)
+      pose(a.hull.children[0], controls)
+      if (local && hide) pose(wing[p.j], controls)
+    }
     a.shield.visible = p.shield > 0 || p.protect
     let burning = !!(p.boost || p.turbo)
     a.mist.visible = burning && p.speed > 281 && p.speed < 360
@@ -2548,6 +2556,7 @@ function frame() {
   showcase.visible = !active && !cal && !on('arenas')
   cabin.visible = !!inside
   const display = on('jets')
+  if (display) checkSurfaces(showcase.children[0], tm)
   // The local shutter reopens on respawn. Other pilots retain an unobstructed runway.
   const opening = display || (!active && cal)
     ? 0
@@ -2624,7 +2633,13 @@ function frame() {
   let showWorld = !!active && !replay?.skip
   const data = showWorld ? (rep ? playback() : s) : null
   if (showWorld) {
-    renderActors(data, tm, inside || occluded || (film?.ended && s.trial.done === 'Impacto'))
+    renderActors(
+      data,
+      tm,
+      inside || occluded || (film?.ended && s.trial.done === 'Impacto'),
+      rep ? null : c,
+      rep ? data.time : shipTime,
+    )
     if (rep && !vr) {
       rig.position.copy(replayCam.position)
       rig.quaternion.copy(replayCam.quaternion)

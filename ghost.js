@@ -1,3 +1,4 @@
+import { actuators, pose as moveSurfaces } from './controls-airframe.js'
 import * as T from 'three'
 import { airframes, rot } from './sim.js'
 
@@ -126,12 +127,14 @@ export function ghostView(scene) {
     v = new T.Vector3(),
     lateral = new T.Vector3(),
     forward = new T.Vector3()
-  let jet = -1
+  let jet = -1,
+    controls
   return (run, time, player, models) => {
     root.visible = !!run && time >= 0 && time <= run.time
     if (!root.visible) return
     if (jet !== run.j) {
       jet = run.j
+      controls = actuators(jet)
       body.clear()
       for (const material of [surface, edge]) {
         const copy = models[jet].clone()
@@ -142,6 +145,9 @@ export function ghostView(scene) {
       }
     }
     sampleGhost(run, time, body.position, body.quaternion)
+    sampleGhost(run, time + (time < 0.05 ? 0.05 : -0.05), pos, q)
+    const angles = controls(body.quaternion, body.position.distanceTo(pos) * 20, time)
+    for (const copy of body.children) moveSurfaces(copy, angles)
     const fade = T.MathUtils.smoothstep(body.position.distanceTo(player), 6, 24)
     surface.opacity = 0.48 * fade
     edge.opacity = 0.22 * fade

@@ -1,9 +1,17 @@
 # Coroa do Céu • Twin Tails
-### Alfa 0.14.2
+### Alfa 0.15.0
 
-[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.14.2) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
+[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.15.0) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
 
 Dispute uma única coroa na Baía da Coroa. Decole, atravesse o marcador dourado e sobreviva por cinco minutos. O piloto que acertar o tiro fatal fica com a coroa. O tempo reinicia a cada transferência, exceto quando a sala escolhe **Tempo herdado**. Em caso de colisão fatal a coroa fica livre. Quem cai vê a cena por fora e volta à garagem em cinco segundos.
+
+## Superfícies móveis • 0.15.0
+
+Em **Aeronaves**, observe a sequência de verificação da rolagem, arfagem, guinada e flaps a cada nove segundos. Durante o voo, o manche e o leme movem as peças. Os flaps recolhem conforme o avião acelera. A Andorinha também usa canards e a Arraia mistura rolagem e arfagem nos elevons.
+
+Os ângulos são visuais e não modificam os controles, a física ou o protocolo de rede. Outros pilotos, fantasmas e replays sem comandos gravados usam a variação de orientação para estimar os movimentos. A verificação de solo é uma demonstração.
+
+Para regenerar os quatro modelos com os eixos de articulação, execute `blender -b -t 3 -P tools/fleet.py -- --jets-only`. Valide com `node airframe-test.mjs`.
 
 ## Portão do hangar • 0.14.2
 

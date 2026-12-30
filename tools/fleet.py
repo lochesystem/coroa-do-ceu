@@ -87,28 +87,63 @@ def arc(x,y,z,r,c,t=.012,n=24,start=0,end=tau):
  for i in range(n):
   a=start+(end-start)*i/n;b=start+(end-start)*(i+1)/n
   edge((x+r*cos(a),y+r*sin(a),z),(x+r*cos(b),y+r*sin(b),z),t,c,4)
-def wing(s,sections,base,depth=.24,Y=.12):
- # adaptive swept profile with clipped edges, separate slats, inboard and outboard flaps
+# Queue moving parts so the static fuselage remains the first exported mesh.
+def hinge(kind,s,a,b,rows,col):
+ axis=Vector(b)-Vector(a)
+ if kind!='Rudder':axis*=s
+ movements.append((kind,s,Vector(a),axis.normalized(),rows,col))
+
+def mounts():
+ for kind,s,origin,axis,rows,col in movements:
+  name=kind+('R' if s>0 else 'L')
+  joinrings([[tuple(Vector(point)-origin) for point in row] for row in rows],col)
+  finish(name)
+  ob=B.data.objects[name]
+  ob.location=(origin.x,-origin.z,origin.y)
+  ob['hinge']=list(axis)
+  ob['control']=kind
+  ob['side']=s
+
+def wing(s,sections,base,depth=.24,Y=.12,role=None):
  def pt(k,t,h):
   x,a,b=sections[k];return (x*s,Y+h,a+(b-a)*t)
  for k in range(len(sections)-1):
   def band(u,v,h,c):
    geo([pt(k,u,h),pt(k+1,u,h),pt(k+1,v,h),pt(k,v,h)],[(0,1,2,3)],c)
-  joinrings([[pt(i,t,h) for t,h in [(0,-depth*.28),(.10,0),(.8,0),(1,-depth*.38),(.78,-depth*.84),(.18,-depth)]] for i in [k,k+1]],base)
+  kind=role or (['Flap','Aileron',None] if j!=3 else [None,'Flap',None,'Elevon'])[k]
+  cut=.61 if role else .79
+  if kind:
+   profile=[(0,-.28),(.10,0),(cut,0),(cut,-.82),(.18,-1)]
+   axis=[pt(i,cut,-.41*depth) for i in (k,k+1)]
+   rows=[]
+   for i in (k,k+1):
+    # Narrow clearance at the root, tip and hinge line.
+    row=[]
+    for t,h in [(cut+.008,-.39),(cut+.019,-.036),(.95,-.20),(1,-.38),(.95,-.55),(cut+.019,-.78)]:
+     row.append(Vector(pt(i,t,depth*h)).lerp(Vector(pt(2*k+1-i,t,depth*h)),.017))
+    rows.append(row)
+   hinge(kind,s,*axis,rows,paint if kind=='Elevon' else base)
+  else:profile=[(0,-.28),(.10,0),(.8,0),(1,-.38),(.78,-.84),(.18,-1)]
+  joinrings([[pt(i,t,h*depth) for t,h in profile] for i in [k,k+1]],base)
   band(.10,.157,.008,carbon);band(.16,.179,.009,trim)
-  band(.73,.75,.008,carbon);band(.756,.79,.009,metal)
+  band(cut-.06,cut-.04,.008,carbon);band(cut-.034,cut,.009,metal)
   for t in [.28,.56,.94]:
    def interpolate(h):
     a=Vector(pt(k,h,.014));return a.lerp(Vector(pt(k+1,h,.014)),t)
-   edge(interpolate(.748),interpolate(.79),.015,black,4)
-  edge(pt(k,.17,.004),pt(k,.74,.004),.009,carbon,4)
+   edge(interpolate(cut-.042),interpolate(cut),.015,black,4)
+  edge(pt(k,.17,.004),pt(k,cut-.05,.004),.009,carbon,4)
 def fin(x,y,a,b,h,sweep,cant,c):
  def P(t,z):return (x+cant*t,y+t*h,a+t*sweep+(b-a-t*sweep*.83)*z)
+ moving=abs(x)<5
+ end=.68 if moving else 1
+ if moving:
+  rows=[[(X+side*.046*(1-.53*t),Y,Z) for side,z in [(-1,.69),(-.35,1),(.35,1),(1,.69)] for X,Y,Z in [P(t,z)]] for t in [.04,.975]]
+  hinge('Rudder',1 if x>0 else -1,P(0,end),P(1,end),rows,c)
  for lo,hi,col in [(0,.65,c),(.65,.68,carbon),(.68,.76,trim),(.76,.92,c),(.92,1,carbon)]:
-  joinrings([[(X+side*.047*(1-.53*t),Y,Z) for t,z in [(lo,0),(hi,0),(hi,1),(lo,1)] for X,Y,Z in [P(t,z)]] for side in [-1,1]],col)
+  joinrings([[(X+side*.047*(1-.53*t),Y,Z) for t,z in [(lo,0),(hi,0),(hi,end),(lo,end)] for X,Y,Z in [P(t,z)]] for side in [-1,1]],col)
  for side in [-1,1]:
   def on(t,z):return tuple(Vector(P(t,z))+Vector((side*.05*(1-.53*t),0,0)))
-  edge(on(.08,.72),on(.9,.72),.012,black,4)
+  edge(on(.08,end-.02),on(.9,end-.02),.012,black,4)
   edge(on(.37,.18),on(.51,.48),.043,white,5)
   edge(on(.28,.18),on(.42,.48),.043,white,5)
 def turbine(x,y,z,r,length):
@@ -147,25 +182,25 @@ def plane():
   def panel(arr,y,t,c):poly([(s*x,z) for x,z in arr],y,t,c)
   if j==0:
    wing(s,[(.55,-.74,3.15),(2.02,-.96,2.67),(4.67,-1.93,.08),(5.6,-2.2,-.67)],paint)
-   wing(s,[(.38,-3.24,-1.81),(2.36,-2.24,-1.86)],white,.135,.28)
-   wing(s,[(.42,2.58,4.46),(2.66,3.81,4.58)],white,.14,.18)
+   wing(s,[(.38,-3.24,-1.81),(2.36,-2.24,-1.86)],white,.135,.28,'Canard')
+   wing(s,[(.42,2.58,4.46),(2.66,3.81,4.58)],white,.14,.18,'Elevator')
    panel([(1.93,-.48),(4.67,-1.60),(4.67,-1.01),(2,1.48)],.136,.012,white)
-   panel([(2.19,1.67),(4.63,-.91),(4.61,-.68),(2.24,1.98)],.14,.012,trim)
+   panel([(2.19,1.46),(4.63,-.91),(4.61,-.68),(2.24,1.68)],.14,.012,trim)
    fin(s*5.55,.01,-2.19,-.68,.93,.94,s*.18,white)
    fin(.52*s,.39,1.47,4.21,1.8,1.73,s*.85,paint)
    tip=(5.57,-.73);serial=(3.04,.02,.28)
   elif j==1:
    wing(s,[(.52,-4.09,3.41),(1.83,-2.22,3.51),(4.32,1.31,3.49),(5.15,2.56,3.45)],paint,.29)
-   wing(s,[(.65,2.92,5.18),(3.45,4.34,5.31)],carbon,.15,-.03)
+   wing(s,[(.65,2.92,5.18),(3.45,4.34,5.31)],carbon,.15,-.03,'Elevator')
    panel([(1.84,-1.17),(4.99,2.99),(4.01,2.72),(1.87,.21)],.139,.015,white)
    panel([(1.88,.4),(3.89,2.75),(3.68,2.75),(1.88,.77)],.145,.014,carbon)
    fin(1.16*s,.25,.85,4.22,2.34,2.24,.81*s,paint)
    tip=(5.12,3.31);serial=(2.67,2.17,-.3)
   elif j==2:
    wing(s,[(.61,-1.81,2.47),(3.32,-1.64,2.31),(6.87,-1.11,1.57),(7.5,-.55,1.12)],steel,.44)
-   wing(s,[(.53,2.54,4.65),(3.3,3.2,4.57)],paint,.24,.18)
+   wing(s,[(.53,2.54,4.65),(3.3,3.2,4.57)],paint,.24,.18,'Elevator')
    fin(3.18*s,.13,2.92,4.55,1.8,.59,.05*s,carbon)
-   panel([(3.32,-1.19),(5.94,-.77),(5.94,1.06),(3.32,1.46)],.142,.022,paint)
+   panel([(3.32,-1.19),(5.94,-.77),(5.94,1.03),(3.32,1.44)],.142,.022,paint)
    for i in range(3):
     x=5.82+i*.31;panel([(x,-.7),(x+.17,-.68),(x+.48,.81),(x+.29,.85)],.15,.02,black)
    block(2.04*s,.28,1.13,.78,1.05,4.28,carbon,.16)
@@ -178,7 +213,7 @@ def plane():
    wing(s,[(.41,-4.63,3.08),(2.12,-2.77,4.3),(3.38,-1.54,2.62),(4.54,-.13,3.38),(6.95,1.91,2.49)],paint,.37)
    panel([(1.28,-3.07),(5.87,1.61),(4.02,1.25),(2.3,.21)],.135,.018,carbon)
    panel([(1.83,-1.8),(3.86,1.19),(2.06,.02)],.15,.02,white)
-   panel([(3.38,1.43),(6.83,2.08),(6.65,2.26),(3.34,1.83)],.14,.018,trim)
+   panel([(3.38,1.43),(6.83,2.08),(6.65,2.22),(3.34,1.83)],.14,.018,trim)
    fin(4.16*s,.04,.17,2.96,.89,1.82,1.15*s,carbon)
    tip=(6.92,2.29);serial=(2.39,1.12,0)
   x,z=tip
@@ -302,6 +337,7 @@ def cockpit():
  finish('Power')
 for j in range(4):
  for cabin in (False,True):
+  if cabin and "--jets-only" in sys.argv:continue
   if not cabin and "--cabins-only" in sys.argv:continue
   B.ops.object.select_all(action='SELECT');B.ops.object.delete();B.ops.outliner.orphans_purge(do_recursive=True);reset();B.context.preferences.filepaths.save_version=0
   paint=material("Enamel",['0967e3','ec2030','ffb414','00c0ac'][j],.26,.25)
@@ -319,7 +355,8 @@ for j in range(4):
    cockpit()
    B.data.objects['Grip'].location=(.345,.323,-.535)
    B.data.objects['Power'].location=(-.375,.28,-.403)
-  else:plane()
+  else:
+   movements=[];plane();mounts()
   path=out+'/'+('Cabin' if cabin else 'Jet')+str(j)
   B.ops.wm.save_as_mainfile(filepath=path+'.blend',compress=True)
-  B.ops.export_scene.gltf(filepath=path+'.glb',export_format='GLB',export_yup=True,export_vertex_color="ACTIVE")
+  B.ops.export_scene.gltf(filepath=path+'.glb',export_format='GLB',export_yup=True,export_extras=not cabin,export_vertex_color="ACTIVE")
