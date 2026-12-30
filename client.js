@@ -1,3 +1,5 @@
+import { teamInk, teamNames, rank, range, ruleName, allied, alive, watching, prepare } from './battle.js'
+import { squadShells } from './shells.js'
 import { freePalm, flightGlove, leverShade, cabinShadows } from './pilot.js'
 import { tour, center as liftCenter } from './inspection.js'
 import { obscured } from './weather.js'
@@ -192,6 +194,7 @@ let s,
   ws,
   code = params.get('sala') || '',
   pilotName = localStorage.piloto || '',
+  mode = 'crown',
   shared = false,
   bots = true,
   back = 'home',
@@ -607,6 +610,7 @@ function launch(online = false, training = false, course = null) {
     s = create(shared, training || course != null, course == null, course == null ? pref.arena : raceArena)
     me = 0
     s.planes[0] = pilot(0, pref.j, pilotName || 'Você')
+    if (!training && course == null) prepare(s, mode)
     if (course != null) {
       beginTrial(s, course)
       recording = recorder(s.trial.course, pref.j)
@@ -649,7 +653,17 @@ function join(id, session) {
   ))
   sock.onopen = () =>
     sock.send(
-      JSON.stringify({ code: id, session, j: pref.j, bots, shared, arena: pref.arena, name: pilotName }),
+      JSON.stringify({
+        code: id,
+        session,
+        j: pref.j,
+        bots,
+        shared,
+        mode,
+        battle: 1,
+        arena: pref.arena,
+        name: pilotName,
+      }),
     )
   sock.onclose = () => {
     if (sock !== ws) return
@@ -670,6 +684,7 @@ function join(id, session) {
   sock.onmessage = (e) => {
     if (sock !== ws) return
     let m = JSON.parse(e.data)
+    if (m.notice) return show(m.notice)
     if (m.error) {
       leave()
       show(m.error)
@@ -688,6 +703,10 @@ function join(id, session) {
     if (m.s) {
       let old = s
       s = m.s
+      if (!fly() && s.mode && s.win >= 0 && old?.win < 0 && !on('room')) {
+        replay = null
+        nav('score')
+      }
       if (!fly()) link.reset()
       link.receive(s, old, me, performance.now() / 1000)
       if (!old || on('room')) launch(true)
@@ -720,7 +739,7 @@ function release() {
 }
 function resume() {
   nav('fly')
-  if (!mobile && !vr && !pad)
+  if (!mobile && !vr && !pad && !replay?.watch)
     $('hud')
       .requestPointerLock?.()
       ?.catch(() => {})
@@ -800,6 +819,7 @@ function activate(i) {
     b.fn()
   }
 }
+const drawShells = squadShells(scene)
 const drawRings = ringCourse(scene)
 const drawGhost = ghostView(scene)
 let recording,
@@ -1245,12 +1265,12 @@ function menu() {
     })
     if (!vr) {
       rect(r - 177, 35, 177, 35, '#071c2ddd')
-      txt('ALFA     /     0.19.1', r - 88, 53, 16, white, 'center')
+      txt('ALFA     /     0.20.0', r - 88, 53, 16, white, 'center')
     }
     return
   }
   let title = {
-    play: 'Disputa da coroa',
+    play: 'Escolha o combate',
     wait: 'Conectando…',
     pause: 'Menu de voo',
     options: 'Opções',
@@ -1263,28 +1283,56 @@ function menu() {
   txt(title, l, 116, 52, white, 'left', 'italic 900')
   let action = (t, i, f, a = false) => btn(t, l, 189 + i * 76, 421, 62, f, a)
   let info = (v, i, c = muted) => txt(v, 530, 216 + i * 42, 22, c)
-  let rule = () => (shared ? 'Tempo herdado' : '5 min seguidos')
+  const rule = () => ruleName({ mode, shared })
+  const selectMode = (n) => {
+    shared = n === 1
+    mode = ['crown', 'crown', 'last', 'squad'][n]
+  }
+  const current = mode === 'last' ? 2 : mode === 'squad' ? 3 : shared ? 1 : 0
   if (on('play')) {
     action('Decolar', 0, () => launch(), true)
-    action(rule(), 1, () => (shared = !shared))
-    action('Controles', 2, () => {
+    for (const [i, name] of [
+      'Coroa • 5 min seguidos',
+      'Coroa • Tempo herdado',
+      'Último Sobrevivente',
+      'Esquadrão',
+    ].entries())
+      btn(name, l, 261 + i * 54, 421, 47, () => selectMode(i), current === i, true)
+    action('Controles', 3.9, () => {
       back = 'play'
       nav('controls')
     })
-    action('Arena   /   ' + arenaNames[pref.arena], 3, arenas)
-    info('01    Atravesse a coroa dourada.', 0, gold)
-    info('02    Sobreviva até o fim da contagem.', 1, white)
-    info('03    O tiro fatal transfere a coroa.', 2, white)
-    info(shared ? 'O próximo piloto herda o tempo restante.' : 'Cada roubo reinicia os cinco minutos.', 4)
-    info('Você e 7 rivais • ' + jets[pref.j], 6, cyan)
-    info('Pegue caixas para obter armas e defesa.', 7)
+    action('Arena   /   ' + arenaNames[pref.arena], 4.8, arenas)
+    if (mode === 'squad') {
+      info('ESQUADRÃO    /    4 × 4', 0, gold)
+      info('Derrube todo o time rival antes que alguém volte.', 1)
+      info('Em 5 min, vence o time com mais abates.', 2)
+      info('＋  Aliado     •     ◇  Rival     •     Sem fogo amigo', 3, cyan)
+      info('Retorno em 5 s, depois +3 s por queda até 20 s.', 5)
+      info('Enquanto espera, acompanhe seus aliados.', 6)
+      info('Você voa pelo time Azul no modo solo.', 8, teamInk[0])
+    } else if (mode === 'last') {
+      info('ÚLTIMO SOBREVIVENTE    /    1 VIDA', 0, gold)
+      info('Elimine os rivais e seja o último no ar.', 1)
+      info('O domo fecha com 3 min e 1 min restantes.', 3, cyan)
+      info('Fora dele, o casco perde resistência.', 4)
+      info('Aos 5 min, vence quem estiver vivo com mais', 6)
+      info('abates. Desempate por casco e distância ao centro.', 7)
+    } else {
+      info('01    Atravesse a coroa dourada.', 0, gold)
+      info('02    Sobreviva até o fim da contagem.', 1, white)
+      info('03    O tiro fatal transfere a coroa.', 2, white)
+      info(shared ? 'O próximo piloto herda o tempo restante.' : 'Cada roubo reinicia os cinco minutos.', 4)
+      info('Você e 7 rivais • ' + jets[pref.j], 6, cyan)
+      info('Pegue caixas para obter armas e defesa.', 7)
+    }
   }
   if (on('online')) {
     action('Criar sala', 0, () => join(''), true)
     action('Entrar  /  ' + code.padEnd(4, '_'), 1, () =>
       code.length === 4 ? join(code) : show('Digite os quatro caracteres'),
     )
-    action(rule(), 2, () => (shared = !shared))
+    action('Modo  /  ' + rule(), 2, () => selectMode((current + 1) % 4))
     action('Bots    ' + (bots ? 'Sim' : 'Não'), 3, () => (bots = !bots))
     action('Piloto    ' + (pilotName || 'Automático'), 4, () => {
       if (!vr) {
@@ -1324,15 +1372,16 @@ function menu() {
         .then(() => show('Convite copiado'))
         .catch(() => show(room.code)),
     )
-    info(
-      (room.shared ? 'Tempo herdado' : '5 min seguidos') +
-        (room.bots ? '  •  Com bots' : '  •  Só jogadores'),
-      0,
-      cyan,
-    )
+    info(ruleName(room) + (room.bots ? '  •  Com bots' : '  •  Só jogadores'), 0, cyan)
     txt('ARENA', l, 401, 17, cyan)
     txt(arenaNames[arenaId(room.arena)], l, 439, 29, gold)
-    room.players.forEach((n, i) => info('0' + (i + 1) + '     ' + n, i + 1, white))
+    room.players.forEach((n, i) =>
+      info(
+        (room.mode === 'squad' ? teamNames[i % 2] : '0' + (i + 1)) + '     ' + n,
+        i + 1,
+        room.mode === 'squad' ? teamInk[i % 2] : white,
+      ),
+    )
   }
   if (on('pause')) {
     action('Continuar', 0, resume, true)
@@ -1460,20 +1509,44 @@ function menu() {
     list.forEach((v, i) => txt(v, l, 214 + i * 54, 23, i % 3 === 0 ? cyan : white))
   }
   if (on('score')) {
-    txt('Vitória de ' + s.planes[s.win].name, l, 177, 29, gold)
-    txt(
-      'PILOTO                               POSSE            ROUBOS          ABATES           MORTES',
-      l,
-      229,
-      20,
-      cyan,
-    )
+    const squad = s.mode === 'squad'
+    const title = squad
+      ? (s.winner < 0 ? 'Empate' : 'Vitória • ' + teamNames[s.winner]) + '    ' + s.points.join(' × ')
+      : 'Vitória de ' + s.planes[s.win].name
+    txt(title, l, 177, 29, gold)
+    if (s.mode) txt(s.result, l + 975, 177, 21, cyan, 'right')
+    txt('PILOTO', l, 229, 20, cyan)
+    const headers = s.mode
+      ? [squad ? 'TIME' : 'TEMPO', 'ABATES', 'ASSIST.', 'MORTES']
+      : ['POSSE', 'ROUBOS', 'ABATES', 'MORTES']
+    headers.forEach((v, k) => txt(v, l + [316, 494, 690, 870][k], 229, 20, cyan))
     s.planes
       .filter((p) => !p.out)
-      .sort((a, b) => b.hold - a.hold)
+      .sort(
+        squad
+          ? (a, b) => s.teams[a.i] - s.teams[b.i] || b.kills - a.kills
+          : s.mode
+            ? rank
+            : (a, b) => b.hold - a.hold,
+      )
       .forEach((p, i) =>
-        [p.name, fmt(p.hold), p.steals, p.kills, p.deaths].forEach((v, k) =>
-          txt(v, l + [0, 316, 494, 690, 870][k], 268 + i * 40, 23, p.i === me ? gold : white),
+        (s.mode
+          ? [
+              p.name,
+              squad ? teamNames[s.teams[p.i]] : fmt(Math.min(300, p.fell ?? s.time)),
+              p.kills,
+              p.assists,
+              p.deaths,
+            ]
+          : [p.name, fmt(p.hold), p.steals, p.kills, p.deaths]
+        ).forEach((v, k) =>
+          txt(
+            v,
+            l + [0, 316, 494, 690, 870][k],
+            268 + i * 40,
+            23,
+            p.i === me ? gold : squad ? teamInk[s.teams[p.i]] : white,
+          ),
         ),
       )
     btn(
@@ -1608,6 +1681,7 @@ function vrInput(c, dt) {
         height = y
       }
     } else if (left && hit(5)) pause()
+    if (fly() && replay?.watch && left && hit(4)) switchView(-1)
     if (left && fly() && !replay) c.turbo = !!btns[4]
     const dock = on('jets')
     h.laser.visible = (ui.m.visible || dock) && (!fly() || !!replay)
@@ -1646,7 +1720,10 @@ function vrInput(c, dt) {
       if (!touring) {
         if (Math.abs(y) > 0.6 && !h.scroll) cycle(y > 0 ? 1 : -1)
         h.scroll = Math.abs(y) > 0.6
-        if (!left && hit(4) && !on('calibrate')) activate(focus < 0 ? 0 : focus)
+        if (!left && hit(4) && !on('calibrate')) {
+          if (fly() && replay?.watch) switchView(1)
+          else activate(focus < 0 ? 0 : focus)
+        }
         if (!left && hit(5)) pause()
       }
     }
@@ -1788,7 +1865,11 @@ function input(dt) {
         hit = (i) => bt[i] && !pressed[i]
       pad = true
       if (hit(9)) pause()
-      if (!fly() || replay) {
+      if (fly() && replay?.watch) {
+        if (hit(4) || hit(14)) switchView(-1)
+        if (hit(5) || hit(15) || hit(0)) switchView(1)
+        if (hit(1)) pause()
+      } else if (!fly() || replay) {
         let y = bt[13] || a[1] > 0.5 || bt[15] ? 1 : bt[12] || a[1] < -0.5 || bt[14] ? -1 : 0
         if (y && !pressed.dir) cycle(y)
         bt.dir = y
@@ -1842,6 +1923,7 @@ function input(dt) {
   }
   c.gas = gas
   if (pref.inv) c.pitch *= -1
+  if (fly() && replay?.watch) return { cancel: true, gas: pref.gasAuto ? 0.84 : 0 }
   if (fly() && s.trial) {
     followTap = false
     c.fire = c.aim = c.use = c.swap = false
@@ -1900,6 +1982,11 @@ addEventListener('keydown', (e) => {
     if (e.code === 'Enter') activate(focus < 0 ? 0 : focus)
     return
   }
+  if (replay?.watch) {
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') switchView(-1)
+    if (e.code === 'ArrowRight' || e.code === 'KeyD' || e.code === 'Enter') switchView(1)
+    return
+  }
   if (replay && e.code === 'Enter' && !e.repeat && tm - replay.start > 0.48) replay.skip = true
   if (!vr && !e.repeat && e.code === 'KeyT') followTap = true
   if (!vr && e.code === 'KeyV') toggle()
@@ -1938,7 +2025,7 @@ canvas.onpointerdown = (e) => {
     activate(i)
     return
   }
-  if (!fly()) return
+  if (!fly() || replay?.watch) return
   if (e.pointerType === 'touch') {
     canvas.setPointerCapture(e.pointerId)
     if (!s.trial && Math.hypot(x - (W - 236), y - 290) < 54) {
@@ -2157,7 +2244,7 @@ function drawDash(p) {
   if (s)
     for (let a of s.trial
       ? s.trial.course.gates.slice(s.trial.index, s.trial.index + 3)
-      : [...s.planes, ...(s.king < 0 ? [s.crown] : [])]) {
+      : [...s.planes, ...(!s.mode && s.king < 0 ? [s.crown] : [])]) {
       if (p.i === a.i || a.out || a.dead) continue
       let v = vec(a)
         .sub(p)
@@ -2165,7 +2252,13 @@ function drawDash(p) {
       v.y = 0
       v.multiplyScalar(0.052).clampLength(0, 107)
       let k = s.trial ? a === s.trial.course.gates[s.trial.index] : a.i === s.king || a.i === undefined
-      ring(rx + v.x, ry + v.z, k ? 10 : 6, k ? gold : s.trial ? cyan : red, 6)
+      ring(
+        rx + v.x,
+        ry + v.z,
+        k ? 10 : 6,
+        k ? gold : s.trial ? cyan : s.mode === 'squad' ? teamInk[s.teams[a.i]] : red,
+        6,
+      )
     }
 
   dash.tex.needsUpdate = true
@@ -2244,7 +2337,22 @@ function combat(p, inside) {
   }
   let msg = own ? 'VOCÊ É O REI' : s.king < 0 ? 'COROA LIVRE' : goal.name.toUpperCase()
   rect(X - 189, 18, 378, 56, '#041b2ce6')
-  txt(msg, X - 173, 47, 22, gold)
+  if (s.mode === 'squad') {
+    const team = s.teams[me]
+    for (const [slot, t] of [team, 1 - team].entries()) {
+      const x = X - 175 + slot * 121
+      txt(teamNames[t].toUpperCase() + '  ' + s.points[t], x, 40, 17, teamInk[t])
+      let index = 0
+      for (const q of s.planes)
+        if (s.teams[q.i] === t) {
+          rect(x + index * 22, 58, 18, 4, alive(q) ? teamInk[t] : '#546271')
+          index++
+        }
+    }
+  } else if (s.mode === 'last') {
+    txt(s.planes.filter(alive).length + ' NO AR  /  ' + Math.ceil(s.radius) + ' m', X - 171, 47, 21, cyan)
+    rect(X - 189, 71, (378 * s.radius) / 4000, 3, gold)
+  } else txt(msg, X - 173, 47, 22, gold)
   txt(fmt(s.left), X + 167, 47, 30, white, 'right')
   const tracked = s.planes[pilotAssist.id]
   let marker = (a, k, label) => {
@@ -2257,6 +2365,7 @@ function combat(p, inside) {
     let h = inside ? (960 * 1.16) / 1.12 : H / (2 * Math.tan((cam.fov * Math.PI) / 360))
     let x = (v.x * h) / Math.max(1, -v.z),
       y = (-v.y * h) / Math.max(1, -v.z)
+    if (v.z >= 0 && !k && s.mode) return
     if (v.z >= 0 && k) {
       x = (v.x >= 0 ? 1 : -1) * W
       y = H * 0.4
@@ -2265,7 +2374,16 @@ function combat(p, inside) {
     if (m > 1 && !k) return
     let u = X + x / m,
       b = Y + y / m,
-      c = a === tracked ? '#66ffad' : k ? gold : a.type !== undefined ? cyan : red
+      c =
+        s.mode === 'squad' && a.j != null
+          ? teamInk[s.teams[a.i]]
+          : a === tracked
+            ? '#66ffad'
+            : k
+              ? gold
+              : a.type !== undefined
+                ? cyan
+                : red
     if (m > 1) {
       g.save()
       g.translate(u, b)
@@ -2285,6 +2403,18 @@ function combat(p, inside) {
         line(u + l * w, b - 8, u + l * (w - 6), b - 8, c, 2)
       }
     }
+    if (s.mode === 'squad' && a.j != null && m <= 1) {
+      const ally = allied(s, p, a)
+      rect(u - 11, b - 34, 22, 21, '#041929dd')
+      txt(ally ? '+' : '◇', u, b - 23, 21, c, 'center')
+      if (label && b > 130) {
+        g.font = '750 16px Arial'
+        const width = g.measureText(label).width + 14
+        rect(u - width / 2, b - 59, width, 23, '#041929db')
+        txt(label, u, b - 47, 16, c, 'center')
+      }
+      return
+    }
     if (label) txt(label, u, b - 27, 18, c, 'center')
   }
   if (s.time > 1) {
@@ -2292,7 +2422,9 @@ function combat(p, inside) {
       if (!box.cd && dist(box, p) < 475 && dir(p).dot(vec(box).sub(p).normalize()) > 0.86)
         marker(box, false, items[box.type])
   }
-  if (!own && s.time > 1 && goal !== tracked) marker(goal, true, Math.round(d) + ' m')
+  if (s.mode === 'last' && range(p) > s.radius * 0.83)
+    marker({ x: 0, y: Math.min(450, s.radius * 0.38), z: 0 }, true, 'CENTRO')
+  if (!s.mode && !own && s.time > 1 && goal !== tracked) marker(goal, true, Math.round(d) + ' m')
   if (tracked) {
     marker(tracked, true, '')
     const y = inside ? 147 : 182
@@ -2311,7 +2443,7 @@ function combat(p, inside) {
       target = tracked
     if (!tracked)
       for (let a of s.planes)
-        if (!a.dead && !a.out && a !== p && dist(a, p) < 1040) {
+        if (!a.dead && !a.out && a !== p && !allied(s, p, a) && dist(a, p) < 1040) {
           let dot = dir(p).dot(vec(a).sub(p).normalize())
           if (dot > best) {
             target = a
@@ -2334,27 +2466,40 @@ function combat(p, inside) {
     }
   }
   for (let a of s.planes)
-    if (!a.out && !a.dead && a !== tracked && a.i !== me && a.i !== s.king && dist(a, p) < 1800)
+    if (
+      !a.out &&
+      !a.dead &&
+      a !== tracked &&
+      a.i !== me &&
+      a.i !== s.king &&
+      dist(a, p) < (s.mode === 'squad' ? 8000 : 1800)
+    )
       marker(a, false, dist(a, p) < 700 ? a.name : '')
   let alert = s.shots.some((a) => a.target === me)
     ? '⚠ MÍSSIL'
     : p.hot
       ? 'RESFRIANDO'
-      : vec(p).length() > 3510
-        ? 'DOMO • RETORNE'
-        : p.shield
-          ? 'ESCUDO'
-          : p.boost
-            ? 'IMPULSO'
-            : p.heal
-              ? 'REPARANDO'
-              : p.stall && !p.dead
-                ? 'ESTOL • ALIVIE E ACELERE'
-                : p.speed < 46 && p.age > 5
-                  ? 'ACELERE'
-                  : p.protect
-                    ? 'PROTEÇÃO DE SAÍDA'
-                    : ''
+      : s.mode === 'last' && range(p) > s.radius
+        ? 'FORA DO DOMO • VOLTE AO CENTRO'
+        : s.mode === 'last' && ((s.left > 180 && s.left <= 190) || (s.left > 60 && s.left <= 70))
+          ? 'DOMO FECHA EM ' + Math.ceil(s.left - (s.left > 180 ? 180 : 60)) + ' s'
+          : s.mode === 'last' && range(p) > s.radius * 0.88
+            ? 'LIMITE DO DOMO'
+            : vec(p).length() > 3510
+              ? 'DOMO • RETORNE'
+              : p.shield
+                ? 'ESCUDO'
+                : p.boost
+                  ? 'IMPULSO'
+                  : p.heal
+                    ? 'REPARANDO'
+                    : p.stall && !p.dead
+                      ? 'ESTOL • ALIVIE E ACELERE'
+                      : p.speed < 46 && p.age > 5
+                        ? 'ACELERE'
+                        : p.protect
+                          ? 'PROTEÇÃO DE SAÍDA'
+                          : ''
   if (alert) txt(alert, X, inside ? 106 : 145, 21, p.protect ? cyan : red, 'center')
   const row = inside ? 435 : pref.third ? H - 48 : 105
   const useKey = vr ? 'A' : mobile && !pad ? 'ITEM' : pad ? 'RB' : 'ESPAÇO'
@@ -2473,7 +2618,7 @@ function history(p) {
     alarm = tm + 0.47
   }
 
-  if ((s.time >= lastSample + 0.048 || p.dead) && !replay) {
+  if (!s.mode && (s.time >= lastSample + 0.048 || p.dead) && !replay) {
     lastSample = s.time
     trail.push({ t: s.time, planes: s.planes.map((a) => ({ ...a })), shots: s.shots.map((a) => ({ ...a })) })
     if (trail.length > 75) trail.shift()
@@ -2523,6 +2668,13 @@ function history(p) {
       if (e.t === 'missile' && e.k === me) fx(1480, 430, 0.71, 0.48, 'square')
     }
   if (!p.dead && replay) {
+    if (replay.watch) {
+      buttons = []
+      focus = -1
+      keys = {}
+      mouse = { x: 0, y: 0 }
+      touch = {}
+    }
     replay = null
     flashes = []
     blastT = 9
@@ -2532,7 +2684,11 @@ function history(p) {
   }
 }
 function beginReplay(e) {
-  replay = { start: tm, e, frames: trail.slice(), boom: false, skip: pref.noReplay }
+  if (s.mode) {
+    replay = { watch: true, start: tm, id: -1 }
+    focus = -1
+    document.exitPointerLock?.()
+  } else replay = { start: tm, e, frames: trail.slice(), boom: false, skip: pref.noReplay }
   trail = []
   flashes = []
   blastT = 9
@@ -2561,6 +2717,64 @@ function external(v, range, fleet) {
     }
   }
   return target.addScaledVector(up, range)
+}
+function switchView(delta) {
+  if (!replay?.watch) return
+  const targets = watching(s, me)
+  if (!targets.length) return
+  const idx = targets.findIndex((q) => q.i === replay.id)
+  replay.id = targets[idx < 0 ? 0 : (idx + delta + targets.length) % targets.length].i
+}
+function liveCamera(fleet) {
+  switchView(0)
+  const target = s.planes[replay.id]
+  if (!target) return s
+  const offset = dir(target).multiplyScalar(-24)
+  offset.y += 7
+  const eye = vec(target).add(offset)
+  if (!clear(eye, target, fleet, s.arena) || solid(eye, fleet, s.arena)) eye.copy(external(target, 24, fleet))
+  replayCam.position.copy(eye)
+  replayCam.lookAt(vec(target).addScaledVector(dir(target), 12))
+  return s
+}
+function watchHUD(p) {
+  buttons = []
+  const target = s.planes[replay.id],
+    squad = s.mode === 'squad'
+  const color = squad ? teamInk[s.teams[me]] : gold
+  rect(X - 281, 23, 562, 65, '#031728eb')
+  rect(X - 281, 23, 4, 65, color)
+  txt(
+    squad
+      ? teamNames[s.teams[me]].toUpperCase() +
+          '   /   ' +
+          s.points[s.teams[me]] +
+          ' × ' +
+          s.points[1 - s.teams[me]]
+      : s.planes.filter(alive).length + ' NO AR',
+    X - 255,
+    55,
+    22,
+    color,
+  )
+  txt(squad ? 'RETORNO EM ' + Math.ceil(p.dead) + ' s' : 'ELIMINADO', X + 47, 55, 21, white, 'center')
+  txt(fmt(s.left), X + 255, 55, 23, white, 'right')
+  rect(X - 155, 585, 310, 68, '#031728ed')
+  txt(target?.name ?? 'Aguardando', X, 607, 22, color, 'center')
+  txt(target ? jets[target.j] + '   /   ' + Math.ceil(target.hp) + ' HP' : '', X, 634, 16, white, 'center')
+  if (watching(s, me).length > 1) {
+    btn('‹  Anterior', X - 294, 585, 136, 68, () => switchView(-1), false, true)
+    btn('Próximo  ›', X + 158, 585, 136, 68, () => switchView(1), false, true)
+    txt(
+      vr ? 'X   /   A' : pad ? 'LB   /   RB' : mobile ? 'Toque para trocar' : '←   /   →',
+      X,
+      679,
+      17,
+      white,
+      'center',
+    )
+  }
+  btn('II', W - 74, 20, 54, 52, pause, false, true)
 }
 function playback() {
   let { frames, e, start } = replay,
@@ -2679,7 +2893,7 @@ function frame() {
       }
       link.frame(s, c, now, dt)
     }
-    if (p.lock >= 1 && !readyTone) {
+    if (!p.dead && p.lock >= 1 && !readyTone) {
       fx(920, 1530, 0.13, 0.2)
       if (vr) for (const h of hands) if (h.src?.handedness === (pref.left ? 'right' : 'left')) pulse(h)
     }
@@ -2804,7 +3018,7 @@ function frame() {
     glass.tex.needsUpdate = true
   }
   let showWorld = !!active && !replay?.skip
-  const data = showWorld ? (rep ? playback() : s) : null
+  const data = showWorld ? (rep ? (replay.watch ? liveCamera(traffic) : playback()) : s) : null
   if (showWorld) {
     renderActors(
       data,
@@ -2823,8 +3037,8 @@ function frame() {
   }
   drawRings(showWorld && s.trial, tm)
   drawGhost(showWorld && s.trial && !rep && !p.dead ? opponent : null, shipTime, p, model)
-  emblem.visible = !!showWorld && !s.trial && !rep && (s.king !== me || !inside)
-  beam.visible = !!showWorld && !s.trial && !rep && s.king < 0
+  emblem.visible = !!showWorld && !s.trial && !s.mode && !rep && (s.king !== me || !inside)
+  beam.visible = !!showWorld && !s.trial && !s.mode && !rep && s.king < 0
   if (emblem.visible) {
     let q = s.planes[s.king] || s.crown
     emblem.position.copy(q)
@@ -2850,12 +3064,13 @@ function frame() {
     ui.m.position.set(0, 0, -1.64)
     if (docked) ui.m.position.set(-0.92, -0.07, -1.64).add(new V(0.76, 0, 0).applyQuaternion(ui.m.quaternion))
   }
+  drawShells(showWorld ? s : null, me, rep ? replayCam.position : rig.position, obscured)
   const eye = rep ? replayCam.position : cam.getWorldPosition(new V())
   const close = service(eye, data?.planes, me, here.j, active ? shipTime : tm, opening, display, showcase)
   if (!showcase.visible) studioLight.intensity = close * 188
   const fleet = rep ? data.fleet || traffic : traffic
   const seaTime = rep ? data.time : shipTime
-  sky(tm, rig.position, data ? data.planes : null, fleet, seaTime, arena)
+  sky(tm, rig.position, data ? data.planes : null, fleet, seaTime, arena, data?.radius)
   drawShots(data, eye, tm, inside, me)
   effects(dt, rep ? replayCam.position : rig.position)
   audio(
@@ -2872,13 +3087,13 @@ function frame() {
     const previousTarget = R.getRenderTarget()
     try {
       R.xr.enabled = false
-      sky(tm, replayCam.position, undefined, fleet, seaTime, arena)
+      sky(tm, replayCam.position, undefined, fleet, seaTime, arena, data?.radius)
       R.setRenderTarget(rt)
       R.render(scene, replayCam)
     } finally {
       R.setRenderTarget(previousTarget)
       R.xr.enabled = true
-      sky(tm, rig.position, undefined, fleet, seaTime, arena)
+      sky(tm, rig.position, undefined, fleet, seaTime, arena, data?.radius)
     }
     monitor.visible = true
   }
@@ -2907,6 +3122,7 @@ function frame() {
     txt('COROA DO CÉU', 132, 42, 21, gold, 'center', 'italic 900')
   } else if (cal) calibrate()
   else if (!playing) menu()
+  else if (replay?.watch) watchHUD(p)
   else if (replay) {
     buttons = []
     rect(X - 302, 35, 604, 71, '#081828ee')

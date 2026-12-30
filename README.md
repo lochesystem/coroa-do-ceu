@@ -1,9 +1,19 @@
 # Coroa do Céu • Twin Tails
-### Alfa 0.19.1
+### Alfa 0.20.0
 
-[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.19.1) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
+[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.20.0) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
 
 Dispute uma única coroa na Baía da Coroa. Decole, atravesse o marcador dourado e sobreviva por cinco minutos. O piloto que acertar o tiro fatal fica com a coroa. O tempo reinicia a cada transferência, exceto quando a sala escolhe **Tempo herdado**. Em caso de colisão fatal a coroa fica livre. Quem cai vê a cena por fora e volta à garagem em cinco segundos.
+
+## Combate • 0.20.0
+
+Em **Jogar**, escolha o modo e decole. Em **Multiplayer**, o anfitrião alterna a opção **Modo** antes de criar a sala. Sem bots, é preciso ter pelo menos dois pilotos.
+
+- **Esquadrão** • Azul contra Laranja. A equipe do jogador aparece primeiro. Cada traço aceso representa um piloto vivo. A bolha com + indica aliado e o losango indica adversário. Derrube os rivais ao mesmo tempo ou lidere em abates aos cinco minutos. O retorno demora 5, 8, 11, 14, 17 e até 20 s.
+- **Último Sobrevivente** • Uma vida. A 3:00 e 1:00 do fim o domo encolhe. Fora dele perde-se 9% do casco máximo por segundo e 20% no último minuto. No fim, vencem os sobreviventes por abates, fração do casco e proximidade do centro, nessa ordem.
+- **Observação** • No Quest, use X/A ou aponte para os botões. No GameSir use LB/RB, no teclado as setas laterais e no celular toque em Anterior ou Próximo. No Esquadrão só é possível seguir aliados vivos.
+
+[Prompt e critérios de aceite](docs/Combate-0200.md). Rode `node battle-test.mjs` e, com o servidor local ativo, `node battle-room.mjs`.
 
 ## Mãos livres em VR • 0.19.1
 

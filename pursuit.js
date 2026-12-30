@@ -1,3 +1,4 @@
+import { allied } from './battle.js'
 import { obscured } from './weather.js'
 import { clear, dir, dist, rot, vec, clamp, ships, roll } from './sim.js'
 import { fleetAt } from './patrol.js'
@@ -30,7 +31,7 @@ export function pursuit() {
     if (p.speed < 70) return stop('Acelere para perseguir')
     const fleet = s.patrol ? fleetAt(s.time) : ships
     const forward = dir(p)
-    const eligible = (q) => q && q !== p && !q.out && !q.dead && !q.protect
+    const eligible = (q) => q && q !== p && !allied(s, p, q) && !q.out && !q.dead && !q.protect
     if (toggle) {
       let nearest = 1200
       for (const q of s.planes) {

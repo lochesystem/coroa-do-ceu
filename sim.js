@@ -1,3 +1,4 @@
+import { allied, alive, range, radius, resolve } from './battle.js'
 import { wind, wakeStrength, obscured } from './weather.js'
 import { advanceAir, motion, storeVelocity } from './aero.js'
 import { arenaId, altitude } from './arenas.js'
@@ -433,8 +434,10 @@ export function drop(s, p) {
 }
 function death(s, p, k, t) {
   p.hp = 0
-  p.dead = 5
   p.deaths++
+  p.dead = s.mode === 'squad' ? Math.min(20, 2 + 3 * p.deaths) : s.mode === 'last' ? 1 : 5
+  if (s.mode === 'last') p.fell = s.time
+  if (s.mode === 'squad' && k >= 0) s.points[s.teams[k]]++
   p.protect = false
   let a = s.planes[k]
   if (a) a.kills++
@@ -474,6 +477,21 @@ function ai(s, p, fleet) {
     let box = s.boxes.find((q) => !q.cd && dist(p, q) < 510 && dir(p).dot(vec(q).sub(p).normalize()) > 0.76)
     if (box) b = box
   }
+  if (s.mode) {
+    let nearest = Infinity
+    b = null
+    for (const q of s.planes) {
+      if (q === p || !alive(q) || allied(s, p, q)) continue
+      const score = dist(p, q) + (q.protect ? 300 : 0)
+      if (score < nearest) {
+        nearest = score
+        b = q
+      }
+    }
+    const center = { x: 0, y: Math.min(1050, s.radius * 0.39), z: 0 }
+    if (p.age < 7 || !b || (s.mode === 'last' && range(p) > s.radius * 0.79 && dir(p).dot(vec(p)) > 0))
+      b = center
+  }
   let d = dist(p, b),
     f = dir(p),
     v = vec(b).sub(p)
@@ -484,14 +502,15 @@ function ai(s, p, fleet) {
     let l = vec(p).addScaledVector(f, 85 * i)
     if (solid(l, fleet, s.arena) || ground(l.x, l.z, s.arena) > l.y - 60) pitch = Math.max(pitch, 0.83)
   }
+  if (s.mode && p.y < Math.min(560, s.radius * 0.36)) pitch = Math.max(pitch, 0.36)
   let fire =
     !s.training &&
     !king &&
-    s.king >= 0 &&
+    (s.mode ? b.i != null : s.king >= 0) &&
     d < 950 &&
     !obscured(p, b, s.time, s.arena) &&
     f.dot(v.normalize()) > 0.982 &&
-    Math.sin(s.time * 3 + p.i * 8) > 0.05
+    Math.sin(s.time * 3 + p.i * 8) > (s.mode === 'last' ? 0.84 : 0.05)
   return {
     gas: king ? 0.98 : 0.84 + 0.15 * Math.cos(p.i * 3),
     pitch: clamp((pitch - p.pitch) * 3),
@@ -499,7 +518,7 @@ function ai(s, p, fleet) {
     yaw: clamp(-e * 2),
     fire,
     use: p.hp < 70 || king,
-    aim: p.lock < 1 && d < 830 && f.dot(v.normalize()) > 0.952,
+    aim: (!s.mode || b.i != null) && p.lock < 1 && d < 830 && f.dot(v.normalize()) > 0.952,
   }
 }
 export function orient(p, q) {
@@ -664,6 +683,11 @@ export function step(s, cmd, dt = 1 / 60) {
   if (s.win >= 0) return
   s.time += dt
   if (s.time < 0) return
+  if (s.mode) {
+    s.left = Math.max(0, 300 - s.time)
+    if (s.left < 1e-7) s.left = 0
+    if (s.mode === 'last') s.radius = radius(s.left)
+  }
   const fleet = s.arena ? [] : s.patrol ? fleetAt(s.time) : ships
   let cap = 1e9,
     who = -1
@@ -675,6 +699,7 @@ export function step(s, cmd, dt = 1 / 60) {
   for (let p of s.planes) {
     if (p.out) continue
     if (p.dead) {
+      if (s.mode === 'last') continue
       p.dead = Math.max(0, p.dead - dt)
       if (!p.dead) {
         let old = { ...p }
@@ -695,12 +720,19 @@ export function step(s, cmd, dt = 1 / 60) {
       death(s, p, -1, 'Impacto')
       continue
     }
+    if (s.mode === 'last' && range(p) > s.radius) {
+      p.hp -= hp[p.j] * (s.left <= 60 ? 0.2 : 0.09) * dt
+      if (p.hp <= 0) {
+        death(s, p, -1, 'Domo')
+        continue
+      }
+    }
     p.protect = p.age < 3 && !c.fire && !p.aggressive
     if (c.fire) p.aggressive = true
     for (let k of ['boost', 'shield', 'cool', 'heal']) p[k] = Math.max(0, p[k] - dt)
     if (p.heal) p.hp = Math.min(hp[p.j], p.hp + 6.25 * dt)
     if (!p.protect) {
-      if (s.king < 0) {
+      if (!s.mode && s.king < 0) {
         let f = vec(p).sub(prev),
           g = prev.sub(s.crown),
           l = f.lengthSq(),
@@ -750,6 +782,7 @@ export function step(s, cmd, dt = 1 / 60) {
           !q.dead &&
           !q.out &&
           p !== q &&
+          !allied(s, p, q) &&
           !q.protect &&
           dist(p, q) < 850
         ) {
@@ -771,6 +804,7 @@ export function step(s, cmd, dt = 1 / 60) {
       !c.cancel &&
       locked &&
       (c.follow == null || c.follow === locked.i) &&
+      !allied(s, p, locked) &&
       !locked.out &&
       !locked.dead &&
       !locked.protect &&
@@ -816,7 +850,7 @@ export function step(s, cmd, dt = 1 / 60) {
     let victim,
       near = Infinity
     for (let p of s.planes)
-      if (!p.dead && !p.out && !p.protect && p.i !== m.k) {
+      if (!p.dead && !p.out && !p.protect && p.i !== m.k && !allied(s, p, s.planes[m.k])) {
         let v = vec(p).sub(a),
           k = clamp(v.dot(m.v), 0, d)
         if (k < near && v.addScaledVector(m.v, -k).lengthSq() < (m.m ? 400 : 144)) {
@@ -831,6 +865,7 @@ export function step(s, cmd, dt = 1 / 60) {
     Object.assign(m, b)
     return (m.life -= dt) > 0
   })
+  if (s.mode) return resolve(s, hp)
   if (s.king >= 0) {
     let p = s.planes[s.king]
     p.hold += dt

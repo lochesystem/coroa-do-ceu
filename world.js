@@ -440,21 +440,21 @@ export function world(scene, assets, lite = false) {
     new T.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      side: T.BackSide,
+      side: T.DoubleSide,
       uniforms: { time: { value: 0 } },
       vertexShader:
-        'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}',
+        'varying vec3 p;void main(){p=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}',
       fragmentShader: `varying vec3 p;uniform float time;
  void main(){vec3 dir=normalize(p);vec2 uv=48.*dir.xz/(1.+dir.y);
  vec2 d=vec2(1.,1.73205);vec2 a=mod(uv,d)-d*.5,b=mod(uv-d*.5,d)-d*.5;
  vec2 g=abs(dot(a,a)<dot(b,b)?a:b);float h=max(dot(g,vec2(.5,.866)),g.x);
  float edge=smoothstep(.5-max(fwidth(h)*1.5,.009),.5,h);float k=1.-smoothstep(0.,1450.,distance(cameraPosition,p));
- gl_FragColor=linearToOutputTexel(sRGBTransferEOTF(vec4(.19,.91,1.,(.044+.68*k)*edge+.009+k*(.1+.07*sin(time*5.-uv.y*2.)))));}`,
+ gl_FragColor=linearToOutputTexel(sRGBTransferEOTF(vec4(length(p)<3950.?vec3(1.,.37,.17):vec3(.19,.91,1.),(.044+.68*k)*edge+.009+k*(.1+.07*sin(time*5.-uv.y*2.)))));}`,
     }),
   )
   let previous = -1
   const others = []
-  return (t, eye, planes, fleet, shipTime, arena = 0) => {
+  return (t, eye, planes, fleet, shipTime, arena = 0, radius = 4000) => {
     if (previous !== arena) {
       previous = arena
       if (arena && !others[arena]) {
@@ -482,6 +482,7 @@ export function world(scene, assets, lite = false) {
     sky.material.uniforms.time.value = clock
     updateOcean(t, eye, boats, planes, fleet, shipTime, arena)
     updateClouds(clock, eye, arena, inside)
+    dome.scale.setScalar(radius / 4000)
     dome.material.uniforms.time.value = t
     if (!arena) updateForest(eye)
     sky.position.copy(eye)
