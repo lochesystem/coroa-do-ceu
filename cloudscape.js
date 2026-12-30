@@ -80,7 +80,7 @@ export function cloudscape(scene, raw, lite) {
         vec3 uv=p*.5+.5;
         uv.z=(uv.z+tile)*.5;
         vec2 sampleRG=texture(volume,uv).rg;
-        float extinction=sampleRG.r*mix(.0068,.003,haze)*(.55+.76*front.z);
+        float extinction=sampleRG.r*mix(.0057,.0011,haze)*(.55+.76*front.z);
         float absorb=trans*(1.-exp(-extinction*ds));
         illum+=absorb*(sampleRG.g*.74+.26*uv.y);
         weight+=absorb*t;

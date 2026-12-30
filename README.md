@@ -1,9 +1,13 @@
 # Coroa do Céu • Twin Tails
-### Alfa 0.20.1
+### Alfa 0.20.2
 
-[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.20.1) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
+[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.20.2) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
 
 Dispute uma única coroa na Baía da Coroa. Decole, atravesse o marcador dourado e sobreviva por cinco minutos. O piloto que acertar o tiro fatal fica com a coroa. O tempo reinicia a cada transferência, exceto quando a sala escolhe **Tempo herdado**. Em caso de colisão fatal a coroa fica livre. Quem cai vê a cena por fora e volta à garagem em cinco segundos.
+
+## Visibilidade • 0.20.2
+
+A névoa marítima está mais transparente nos rasantes. Os 48 bancos continuam nas três arenas. A redução de densidade também vale para a aquisição de alvos e a visão dos bots. As bordas das nuvens ficaram mais leves, enquanto seus núcleos ainda permitem despistar adversários. O vento e a turbulência preservam a intensidade anterior.
 
 ## Equipes, bots e desempenho • 0.20.1
 

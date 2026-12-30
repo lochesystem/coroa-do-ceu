@@ -45,7 +45,9 @@ export function weather(t, arena = 0) {
     dz: 3.1284 * cos(0.79 * phase + 0.36),
   }
 }
-export function density(p, w) {
+// Visibility is shared by the renderer, targeting and bots. Turbulence still
+// samples the original air mass, independent of optical attenuation.
+export function density(p, w, optical = true) {
   let sum = 0
   const x = p.x - w.x,
     z = p.z - w.z
@@ -56,7 +58,10 @@ export function density(p, w) {
     const dx = (x - a[0]) / a[3],
       dz = (z - a[2]) / a[3]
     const q = 1 - dx * dx - dz * dz - dy * dy
-    if (q > 0) sum += q * q * (a[5] ? 0.62 : 1)
+    if (q > 0) {
+      const weight = optical ? (a[5] ? 0.15 : 0.82 + 0.18 * q * q) : (a[5] ? 0.62 : 1)
+      sum += q * q * weight
+    }
   }
   return min(1, sum * (0.65 + 0.5 * w.strength))
 }
@@ -88,7 +93,7 @@ export function wind(p, t, arena, terrain) {
     wz = w.dz * f
   const slope = (h - terrain(p.x - wx * 14, p.z - wz * 14, arena)) / 14
   const lift = min(3, max(0, slope)) * (1 - smooth(50, 405, agl))
-  const buffet = ([1, 0.77, 0.43, 0.84][p.j] || 1) * (density(p, w) * 2.5 + (p.wake || 0) * 4.2)
+  const buffet = ([1, 0.77, 0.43, 0.84][p.j] || 1) * (density(p, w, false) * 2.5 + (p.wake || 0) * 4.2)
   const launch = smooth(2, 7, p.age) * (p.tookControl || p.bot ? 1 : 0.16 + 0.84 * smooth(18, 23, p.age))
   const gain = launch * smooth(2, 42, agl)
   p.wx = gain * (wx + 2 * gust + buffet * sin(t * 4.8 + p.z * 0.026))

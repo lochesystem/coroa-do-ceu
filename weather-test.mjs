@@ -21,6 +21,13 @@ for (let arena = 0; arena < 3; arena++)
   for (let t = 0; t <= 360; t += 4) {
     const w = weather(t, arena)
     for (let i = 0; i < 8; i++) assert.ok(density(spawn(i), w) < 0.07)
+    for (const [x, y, z, , , mist] of banks) {
+      if (!mist) continue
+      const mid = { x: x + w.x, y, z: z + w.z }
+      assert.ok(density(mid, w) > 0.08 && density(mid, w) < 0.18)
+      assert.ok(density(mid, w, false) > 0.4)
+      assert.ok(!obscured({ ...mid, z: mid.z + 325 }, { ...mid, z: mid.z - 325 }, t, arena))
+    }
     const eye = new Vector3(point.x + w.x, 620, -855 + w.z)
     const inside = air.update(t, eye, arena)
     assert.ok(Math.abs(inside - density(eye, w)) < 1e-7)
