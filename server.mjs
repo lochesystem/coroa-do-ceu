@@ -1,8 +1,12 @@
+import { arenaId, terrainField } from './arenas.js'
 import { createServer } from 'node:http'
 import { WebSocketServer } from 'ws'
 import { randomBytes } from 'node:crypto'
 import { create, pilot, step, drop, clamp, names } from './sim.js'
-const http = createServer((req, res) => res.end('Coroa do Céu • 0.8.1 • online'))
+// Prepare terrain before accepting pilots so opening a new arena never stalls a live room.
+terrainField(1)
+terrainField(2)
+const http = createServer((req, res) => res.end('Coroa do Céu • 0.10.0 • online'))
 const rooms = new Map(),
   wss = new WebSocketServer({ server: http, maxPayload: 2048 }),
   encode = (v) => JSON.stringify(v, (k, v) => (typeof v === 'number' ? Math.round(v * 10000) / 10000 : v)),
@@ -16,6 +20,7 @@ function info(r) {
       session: w.session,
       i: w.i,
       host: w === r.clients.values().next().value,
+      arena: r.arena,
       bots: r.bots,
       shared: r.shared,
       players: [...r.clients].map((x) => x.name),
@@ -44,6 +49,7 @@ wss.on('connection', (w) => {
           } while (rooms.has(code))
           rooms.set(code, {
             code,
+            arena: arenaId(m.arena),
             bots: !!m.bots,
             shared: !!m.shared,
             clients: new Set(),
@@ -53,6 +59,8 @@ wss.on('connection', (w) => {
           })
         }
         let room = rooms.get(code)
+        if (room?.arena && m.arena == null)
+          return send(w, { error: 'Atualize o jogo para acessar esta arena.' })
         if (room?.live && room.away.has(m.session)) {
           let prev = room.away.get(m.session)
           room.away.delete(m.session)
@@ -75,7 +83,7 @@ wss.on('connection', (w) => {
       }
       if (m.start && r.clients.values().next().value === w && (!r.live || r.s.win >= 0)) {
         r.away.clear()
-        r.s = create(r.shared, false, r.bots)
+        r.s = create(r.shared, false, r.bots, r.arena)
         for (let x of r.clients) r.s.planes[x.i] = pilot(x.i, x.j, x.name)
         r.live = true
         r.cmd = {}

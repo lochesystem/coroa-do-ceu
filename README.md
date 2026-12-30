@@ -1,9 +1,23 @@
 # Coroa do Céu • Twin Tails
-### Alfa 0.9.0
+### Alfa 0.10.0
 
-[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.9.0) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
+[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.10.0) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
 
 Dispute uma única coroa na Baía da Coroa. Decole, atravesse o marcador dourado e sobreviva por cinco minutos. O piloto que acertar o tiro fatal fica com a coroa. O tempo reinicia a cada transferência, exceto quando a sala escolhe **Tempo herdado**. Em caso de colisão fatal a coroa fica livre. Quem cai vê a cena por fora e volta à garagem em cinco segundos.
+
+## Arenas • 0.10.0
+
+Abra **Arenas** na tela inicial ou escolha o cenário em **Jogar**, **Treino livre** ou **Multiplayer**. A seleção tem prévia em 3D e fica salva no navegador. Nas salas online, o anfitrião define o mapa antes de criar a sala. O Circuito de Aros continua na Baía da Coroa para preservar os dez percursos e os recordes.
+
+- **Baía da Coroa** mantém a cidade, a ponte, o arco e as rotas dos barcos.
+- **Fiordes da Aurora** tem vales de gelo, passagens transversais e um canal sinuoso.
+- **Caldeira Rubra** tem ilhas vulcânicas, crateras e mar aberto ao pôr do sol.
+
+[Fiordes da Aurora](docs/fiordes.jpg) · [Caldeira Rubra](docs/caldeira.jpg)
+
+A grade do domo usa projeção estereográfica para evitar a concentração de linhas no topo. As nuvens perdem opacidade nas bordas da textura e perto da vertical. A camada alta do céu usa ruído contínuo com escalas rotacionadas.
+
+As novas arenas usam a mesma triangulação no navegador e no servidor. Execute `node arenas-test.mjs` para validar alturas, colisões, decolagens, caixas e bots. Com o servidor local iniciado, execute `node testserver.mjs ws://127.0.0.1:8080 1` para os Fiordes e repita com 2 para a Caldeira.
 
 ## Circuito de aros • 0.9.0
 

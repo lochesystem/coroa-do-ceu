@@ -1,3 +1,4 @@
+import { arenaId, altitude } from './arenas.js'
 import { fleetAt } from './patrol.js'
 import { Vector3 as V, Quaternion, Euler } from 'three'
 export const jets = ['Andorinha', 'Falcão', 'Condor', 'Arraia'],
@@ -128,7 +129,8 @@ for (let n = 0; n < 35000; n++) {
     i = low
   }
 }
-export function ground(x, z) {
+export function ground(x, z, arena = 0) {
+  if (arena) return altitude(arena, x, z)
   let u = (x + 3600) / spacing,
     v = (z + 3600) / spacing
   if (u < 0 || v < 0 || u >= cells || v >= cells) return 0
@@ -200,94 +202,99 @@ function archTop(x) {
     i = Math.floor(f)
   return archHeights[i] + (archHeights[i + 1] - archHeights[i]) * (f - i)
 }
-export function solid(p, fleet = ships) {
+export function solid(p, fleet = ships, arena = 0) {
   const { x, y, z } = p,
     ax = Math.abs(x),
     az = Math.abs(z - 1650)
-  if (y > 920) return false
-  if (y <= ground(x, z)) return true
-  if (y < 560) {
-    const near = patches.get(Math.floor(x / 32) * 512 + Math.floor(z / 32))
-    if (near)
-      for (let [a, b, c, size] of near) {
-        let t = (y - b) / size,
-          d = ((x - a) ** 2 + (z - c) ** 2) / (size * size),
-          base = b - size * 0.44
-        if (t < -0.8 || t > 1.34) continue
-        if (d < 0.014 && t < 0.65) return true
-        if (base < 50) {
-          if (t > 0.39 && t < 1.1 && d < 0.8) return true
-        } else if (base > 220) {
-          if (t > -0.16 && d < (0.84 - 0.55 * t) ** 2) return true
-        } else if (d + ((t - 0.3) * 0.92) ** 2 < 0.75) return true
+  if (arena) {
+    if (y <= ground(x, z, arena)) return true
+    if (y > 150) return false
+  } else {
+    if (y > 920) return false
+    if (y <= ground(x, z)) return true
+    if (y < 560) {
+      const near = patches.get(Math.floor(x / 32) * 512 + Math.floor(z / 32))
+      if (near)
+        for (let [a, b, c, size] of near) {
+          let t = (y - b) / size,
+            d = ((x - a) ** 2 + (z - c) ** 2) / (size * size),
+            base = b - size * 0.44
+          if (t < -0.8 || t > 1.34) continue
+          if (d < 0.014 && t < 0.65) return true
+          if (base < 50) {
+            if (t > 0.39 && t < 1.1 && d < 0.8) return true
+          } else if (base > 220) {
+            if (t > -0.16 && d < (0.84 - 0.55 * t) ** 2) return true
+          } else if (d + ((t - 0.3) * 0.92) ** 2 < 0.75) return true
+        }
+    }
+    if (y < 21)
+      for (let [a, b, t] of fleet) {
+        if (Math.abs(x - a) > 33 || Math.abs(z - b) > 33) continue
+        let u = Math.abs((x - a) * Math.cos(t) - (z - b) * Math.sin(t)),
+          v = (z - b) * Math.cos(t) + (x - a) * Math.sin(t)
+        if (
+          (u < 9.5 && Math.abs(v) < 30 && y <= 6) ||
+          (u < 7.5 && Math.abs(v - 6) < 12.5 && y <= 13.5) ||
+          (u < 4 && Math.abs(v - 8) < 3 && y <= 19.5)
+        )
+          return true
       }
-  }
-  if (y < 21)
-    for (let [a, b, t] of fleet) {
-      if (Math.abs(x - a) > 33 || Math.abs(z - b) > 33) continue
-      let u = Math.abs((x - a) * Math.cos(t) - (z - b) * Math.sin(t)),
-        v = (z - b) * Math.cos(t) + (x - a) * Math.sin(t)
-      if (
-        (u < 9.5 && Math.abs(v) < 30 && y <= 6) ||
-        (u < 7.5 && Math.abs(v - 6) < 12.5 && y <= 13.5) ||
-        (u < 4 && Math.abs(v - 8) < 3 && y <= 19.5)
-      )
-        return true
+    if (y < 206.5 && Math.abs(x - 895) < 39 && Math.abs(z - 2214) < 39) {
+      const radius =
+        y < 10
+          ? 35
+          : y < 15
+            ? 29
+            : y < 164
+              ? 24 - y / 16
+              : y < 180
+                ? 22
+                : y < 195
+                  ? 15
+                  : y < 199
+                    ? 18
+                    : 18 - (y - 199) * 2
+      if ((x - 895) ** 2 + (z - 2214) ** 2 < radius ** 2) return true
     }
-  if (y < 206.5 && Math.abs(x - 895) < 39 && Math.abs(z - 2214) < 39) {
-    const radius =
-      y < 10
-        ? 35
-        : y < 15
-          ? 29
-          : y < 164
-            ? 24 - y / 16
-            : y < 180
-              ? 22
-              : y < 195
-                ? 15
-                : y < 199
-                  ? 18
-                  : 18 - (y - 199) * 2
-    if ((x - 895) ** 2 + (z - 2214) ** 2 < radius ** 2) return true
-  }
-  if (ax < 252 && Math.abs(z) < 50 && y < archTop(x) && y > 220 - ax * ax * 0.0024) return true
-  if (x > 1300 && x < 2400 && z > -50 && z < 1040) {
-    for (let i = 0; i < blocks.length; i++) {
-      const [a, b, w, h] = blocks[i],
-        u = Math.abs(a - x),
-        v = Math.abs(b - z),
-        style = i % 4
-      let r = style === 1 && y > h * 0.66 ? w * 0.84 : w
-      if (u <= r + 1 && v <= r + 1 && u + v <= r * (2 - [0.15, 0.2, 0.31, 0.49][style]) + 2 && y < h + 4)
-        return true
-      if (Math.max(u, v) < w * 0.51 && y < h + 17) return true
+    if (ax < 252 && Math.abs(z) < 50 && y < archTop(x) && y > 220 - ax * ax * 0.0024) return true
+    if (x > 1300 && x < 2400 && z > -50 && z < 1040) {
+      for (let i = 0; i < blocks.length; i++) {
+        const [a, b, w, h] = blocks[i],
+          u = Math.abs(a - x),
+          v = Math.abs(b - z),
+          style = i % 4
+        let r = style === 1 && y > h * 0.66 ? w * 0.84 : w
+        if (u <= r + 1 && v <= r + 1 && u + v <= r * (2 - [0.15, 0.2, 0.31, 0.49][style]) + 2 && y < h + 4)
+          return true
+        if (Math.max(u, v) < w * 0.51 && y < h + 17) return true
+      }
     }
-  }
-  if (az < 41 && ax <= 801 && y < 346) {
-    const dx = Math.abs(ax - 404)
-    if (az <= 18 && y >= 140 && y <= 159) return true
-    if ((dx < 28 && az < 40.5 && y < 16) || (dx < 20 && az < 32 && y < 28)) return true
-    if (dx <= 13.5 && Math.abs(az - 21) <= 7.5 && y <= 341) return true
-    if (dx <= 11.5 && az <= 16) {
-      if ([66, 126, 268, 311].some((h) => Math.abs(y - h) < 6)) return true
-      if (dx <= 3.1)
-        for (let [a, b] of [
-          [32, 60],
-          [72, 120],
-          [274, 305],
-        ])
-          if (y >= a && y <= b && Math.abs(az - Math.abs(((y - a) / (b - a)) * 30 - 15)) < 3.4) return true
-    }
-    if (Math.abs(az - 17) < 2.4 && y > 156) {
-      const t = (x) => 178 + 153 * (1 - Math.abs(x - 404) / 404) ** 2,
-        a = Math.floor(ax / 20) * 20
-      const top = t(a) + ((t(a + 20) - t(a)) * (ax - a)) / 20
-      if (
-        Math.abs(y - top) < 2.5 ||
-        (Math.abs(az - 17) < 1 && Math.abs(ax - Math.round(ax / 20) * 20) < 1 && y < top)
-      )
-        return true
+    if (az < 41 && ax <= 801 && y < 346) {
+      const dx = Math.abs(ax - 404)
+      if (az <= 18 && y >= 140 && y <= 159) return true
+      if ((dx < 28 && az < 40.5 && y < 16) || (dx < 20 && az < 32 && y < 28)) return true
+      if (dx <= 13.5 && Math.abs(az - 21) <= 7.5 && y <= 341) return true
+      if (dx <= 11.5 && az <= 16) {
+        if ([66, 126, 268, 311].some((h) => Math.abs(y - h) < 6)) return true
+        if (dx <= 3.1)
+          for (let [a, b] of [
+            [32, 60],
+            [72, 120],
+            [274, 305],
+          ])
+            if (y >= a && y <= b && Math.abs(az - Math.abs(((y - a) / (b - a)) * 30 - 15)) < 3.4) return true
+      }
+      if (Math.abs(az - 17) < 2.4 && y > 156) {
+        const t = (x) => 178 + 153 * (1 - Math.abs(x - 404) / 404) ** 2,
+          a = Math.floor(ax / 20) * 20
+        const top = t(a) + ((t(a + 20) - t(a)) * (ax - a)) / 20
+        if (
+          Math.abs(y - top) < 2.5 ||
+          (Math.abs(az - 17) < 1 && Math.abs(ax - Math.round(ax / 20) * 20) < 1 && y < top)
+        )
+          return true
+      }
     }
   }
   if (y <= 150 && Math.hypot(x, z) > 2870) {
@@ -302,14 +309,16 @@ export function solid(p, fleet = ships) {
   }
   return false
 }
-export function clear(a, b, fleet = ships) {
+export function clear(a, b, fleet = ships, arena = 0) {
   let n = Math.ceil(dist(a, b) / 4)
-  for (let i = 1; i < n; i++) if (solid(vec(a).lerp(b, i / n), fleet)) return false
+  for (let i = 1; i < n; i++) if (solid(vec(a).lerp(b, i / n), fleet, arena)) return false
   return true
 }
 const center = () => ({ x: 0, y: 450, z: 0 })
-export function create(shared = false, training = false, bots = true) {
+export function create(shared = false, training = false, bots = true, arena = 0) {
+  arena = arenaId(arena)
   let s = {
+    arena,
     time: -3,
     patrol: true,
     king: -1,
@@ -335,7 +344,7 @@ export function create(shared = false, training = false, bots = true) {
       d = i % 2 ? 960 : 2040,
       x = d * Math.sin(a),
       z = d * Math.cos(a)
-    s.boxes.push({ x, z, y: Math.max(ground(x, z) + 100, i % 2 ? 510 : 320), type: i % 5, cd: 0 })
+    s.boxes.push({ x, z, y: Math.max(ground(x, z, arena) + 100, i % 2 ? 510 : 320), type: i % 5, cd: 0 })
   }
   return s
 }
@@ -398,8 +407,9 @@ export function drop(s, p) {
   if (p.i !== s.king) return
   crown(s, -1)
   s.crown = vec(p)
-  s.crown.y = Math.max(250, ground(p.x, p.z) + 100, p.y)
-  if (solid(s.crown, s.patrol ? fleetAt(s.time) : ships) || s.crown.length() > 2950) s.crown = center()
+  s.crown.y = Math.max(250, ground(p.x, p.z, s.arena) + 100, p.y)
+  if (solid(s.crown, s.patrol ? fleetAt(s.time) : ships, s.arena) || s.crown.length() > 2950)
+    s.crown = center()
   s.drop = s.time
 }
 function death(s, p, k, t) {
@@ -453,7 +463,7 @@ function ai(s, p, fleet) {
     pitch = Math.atan2(v.y, Math.hypot(v.x, v.z))
   for (let i = 1; i <= 5; i++) {
     let l = vec(p).addScaledVector(f, 85 * i)
-    if (solid(l, fleet) || ground(l.x, l.z) > l.y - 60) pitch = Math.max(pitch, 0.83)
+    if (solid(l, fleet, s.arena) || ground(l.x, l.z, s.arena) > l.y - 60) pitch = Math.max(pitch, 0.83)
   }
   let fire =
     !s.training &&
@@ -537,7 +547,7 @@ export const probes = airframes.map(({ tip, engine, nose, wing, fin }, i) => [
     ].map(([x, y, z]) => [x * k, y, z]),
   ),
 ])
-function impact(p, prev, before, fleet) {
+function impact(p, prev, before, fleet, arena) {
   let q = rot(p),
     steps = Math.max(1, Math.ceil(dist(p, prev) / 1.8))
   for (let i = 1; i <= steps; i++) {
@@ -545,7 +555,7 @@ function impact(p, prev, before, fleet) {
       o = before.clone().slerp(q, u),
       center = prev.clone().lerp(p, u)
     for (let [x, y, z] of probes[p.j]) {
-      if (solid(new V(x, y, z).applyQuaternion(o).add(center), fleet)) {
+      if (solid(new V(x, y, z).applyQuaternion(o).add(center), fleet, arena)) {
         Object.assign(p, center)
         if (!p.bot) orient(p, o)
         return true
@@ -648,7 +658,7 @@ export function step(s, cmd, dt = 1 / 60) {
   if (s.win >= 0) return
   s.time += dt
   if (s.time < 0) return
-  const fleet = s.patrol ? fleetAt(s.time) : ships
+  const fleet = s.arena ? [] : s.patrol ? fleetAt(s.time) : ships
   let cap = 1e9,
     who = -1
   if (s.king < 0 && s.time - s.drop > 15) s.crown = center()
@@ -669,7 +679,7 @@ export function step(s, cmd, dt = 1 / 60) {
       prev = vec(p),
       before = rot(p)
     move(p, c, dt)
-    if (impact(p, prev, before, fleet)) {
+    if (impact(p, prev, before, fleet, s.arena)) {
       death(s, p, -1, 'Impacto')
       continue
     }
@@ -732,7 +742,7 @@ export function step(s, cmd, dt = 1 / 60) {
           dist(p, q) < 850
         ) {
           let dot = f.dot(vec(q).sub(p).normalize())
-          if (dot > best && clear(p, q, fleet)) {
+          if (dot > best && clear(p, q, fleet, s.arena)) {
             best = dot
             tgt = q.i
           }
@@ -754,7 +764,7 @@ export function step(s, cmd, dt = 1 / 60) {
       !locked.protect &&
       dist(p, locked) < 850 &&
       f.dot(vec(locked).sub(p).normalize()) > 0.94 &&
-      clear(p, locked, fleet)
+      clear(p, locked, fleet, s.arena)
     if (p.heat < 0.28) p.hot = false
     let gun = c.fire && !p.hot && !p.cool
     if (m || gun) {
@@ -783,13 +793,13 @@ export function step(s, cmd, dt = 1 / 60) {
     let q = s.planes[m.target]
     if (q && !q.dead && !q.out) {
       let v = vec(q).sub(m).normalize()
-      if (v.dot(m.v) < -0.1 || !clear(m, q, fleet)) m.target = -1
+      if (v.dot(m.v) < -0.1 || !clear(m, q, fleet, s.arena)) m.target = -1
       else m.v.lerp(v, dt * 4).normalize()
     }
     let d = (m.m ? 430 : 900) * dt,
       a = vec(m),
       b = a.clone().addScaledVector(m.v, d)
-    if (solid(b, fleet) || !clear(a, b, fleet) || b.length() > 4000) return false
+    if (solid(b, fleet, s.arena) || !clear(a, b, fleet, s.arena) || b.length() > 4000) return false
     let victim,
       near = Infinity
     for (let p of s.planes)

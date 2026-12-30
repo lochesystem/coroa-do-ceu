@@ -1,3 +1,4 @@
+import { landscape } from './landscape.js'
 import { cumulus } from './atmosphere.js'
 import { ocean } from './ocean.js'
 import { gunzipSync } from 'three/examples/jsm/libs/fflate.module.js'
@@ -139,7 +140,9 @@ export function world(scene, assets) {
     o.castShadow = name !== 'Ship'
     o.receiveShadow = true
   }
-  scene.add(sun, new T.HemisphereLight(0xa8ceff, 0x786979, 1.27))
+  const hemi = new T.HemisphereLight(0xa8ceff, 0x786979, 1.27),
+    bay = group(scene)
+  scene.add(sun, hemi)
   scene.background = new T.Color(0xaaccf6)
   scene.fog = new T.FogExp2(0xbac4e1, 0.00031)
   const pixels = new Uint16Array(256 * 128 * 4)
@@ -169,9 +172,10 @@ export function world(scene, assets) {
       new T.ShaderMaterial({
         side: T.BackSide,
         depthWrite: false,
+        uniforms: { arena: { value: 0 }, time: { value: 0 } },
         vertexShader:
           'varying vec3 v; void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-        fragmentShader: `varying vec3 v;
+        fragmentShader: `varying vec3 v;uniform float arena,time;
  float hash(vec2 p){return fract(sin(dot(p,vec2(37.13,85.21)))*2345.12);}
  float n(vec2 p){vec2 i=floor(p),u=fract(p);u=u*u*(3.-2.*u);return mix(mix(hash(i),hash(i+vec2(1,0)),u.x),mix(hash(i+vec2(0,1)),hash(i+1.),u.x),u.y);}
  void main(){
@@ -179,21 +183,40 @@ export function world(scene, assets) {
  vec3 gold=vec3(1.,.66,.29);
  vec3 horizon=mix(vec3(.85,.83,.91),vec3(1.,.75,.51),pow(l,5.));
  vec3 c=mix(horizon,vec3(.075,.39,.77),1.-exp(-3.7*h));
- vec2 p=d.xz/(h+.09)*1.8;
- float f=n(p)*.5+n(2.37*p)*.26+n(p*5.7)*.15+n(13.*p)*.09;
- float cloud=smoothstep(.50,.76,f)*smoothstep(.025,.34,h)*.42;
- c=mix(c,mix(vec3(.59,.67,.84)+gold*.17,vec3(1.,.98,.9),smoothstep(.46,.65,f)),cloud);
- float phi=atan(d.x,d.z);
+ if(arena>1.5){
+   horizon=mix(vec3(.91,.39,.27),vec3(1.,.81,.42),pow(l,6.));
+   c=mix(horizon,vec3(.122,.088,.244),1.-exp(-4.4*h));
+   gold=vec3(1.,.49,.16);
+ }else if(arena>.5){
+   horizon=mix(vec3(.35,.71,.86),vec3(1.,.81,.77),pow(l,8.));
+   c=mix(horizon,vec3(.018,.045,.17),1.-exp(-4.8*h));
+   float ribbon=d.z+.19*sin(5.*d.x+.09*time)+.065*sin(d.x*14.+.18*time);
+   float aurora=exp(-6.*abs(ribbon+.34))*(.35+.65*n(vec2(d.x*75.,time*.075)));
+   c+=vec3(.04,.83,.54)*aurora*smoothstep(.08,.56,h);
+ }
+ // Offset and rotate successive octaves so there is no common lattice corner overhead.
+ vec2 p=d.xz/(h+.18)*3.7+vec2(27.61,9.72);
+ mat2 turn=mat2(.8,.6,-.6,.8);
+ p+=.39*vec2(n(p+1.7),n(p+7.5));
+ float f=.5*n(p);p=turn*p*2.17+3.3;
+ f+=.26*n(p);p=turn*p*2.21+7.4;
+ f+=.15*n(p)+.09*n(turn*p*2.34);
+ float cloud=smoothstep(.50,.79,f)*smoothstep(.025,.34,h)*.36;
+ c=mix(c,mix(horizon,vec3(1.,.98,.9),smoothstep(.56,.74,f)),cloud);
+ if(h<.16){
  for(int i=0;i<3;i++){
  float t=float(i);
- float a=phi*4.+t*94.;
- float ridge=.035-t*.024+.054*n(vec2(a,2.))+.029*n(vec2(a*3.,1.))+.019*n(vec2(a*8.,1.))+.005*n(vec2(a*24.,1.));
+ vec2 a=d.xz*4.+t*94.;
+ float ridge=.035-t*.024+.054*n(a+2.)+.029*n(a*3.+1.)+.019*n(a*8.+1.)+.005*n(a*24.+1.);
  vec3 rock=mix(vec3(.29,.43,.63),horizon,clamp(.66-.15*t+(.085-h)*3.,.05,.92));
  c=mix(c,rock,1.-smoothstep(ridge-.003,ridge,d.y));
  }
+ }
  vec3 off=d-sun;
- float ray=n(vec2(atan(off.y,off.x)*16.,1.));
+ float ray=n(off.xy*16./max(.001,length(off.xy)));
  c+=gold*((.29+.1*ray)*pow(l,9.)+.38*pow(l,110.)+.9*pow(l,1800.))+smoothstep(.99955,.99972,l);
+ vec3 haze=arena>1.5?vec3(.84,.49,.38):arena>.5?vec3(.53,.76,.87):vec3(.65,.72,.82);
+ c=mix(haze,c,smoothstep(-.063,.017,d.y));
  gl_FragColor=linearToOutputTexel(sRGBTransferEOTF(vec4(c,1.)));}`,
       }),
     )
@@ -224,7 +247,7 @@ export function world(scene, assets) {
     shades[v * stride + u] = shade
     cols.push(shade, shade * 0.89 + 0.11, shade * 0.68 + 0.32)
   }
-  const updateForest = woodland(scene, assets, shades)
+  const updateForest = woodland(bay, assets, shades)
   geo.setAttribute('position', new T.BufferAttribute(pos, 3))
   geo.setIndex(new T.BufferAttribute(new Uint16Array(raw, 8 + 8 * header[0], 3 * header[1]), 1))
   geo.computeVertexNormals()
@@ -334,7 +357,7 @@ export function world(scene, assets) {
     `,
     )
   }
-  const reliefMesh = mesh(scene, geo, terrain)
+  const reliefMesh = mesh(bay, geo, terrain)
   reliefMesh.castShadow = reliefMesh.receiveShadow = true
   assets.Arch.castShadow = assets.Arch.receiveShadow = true
   const facade = assets.GlassCity.material.clone()
@@ -373,14 +396,14 @@ export function world(scene, assets) {
   assets.Arch.material = terrain.clone()
   assets.Arch.material.side = T.DoubleSide
   assets.Arch.material.onBeforeCompile = terrain.onBeforeCompile
-  scene.add(assets.Skyline, assets.GlassCity, assets.Arch)
-  const bridge = group(scene, 0, 0, 1650)
+  bay.add(assets.Skyline, assets.GlassCity, assets.Arch)
+  const bridge = group(bay, 0, 0, 1650)
   bridge.add(assets.Pylons, assets.Road, assets.Suspenders, assets.BridgeLights)
-  const lighthouse = group(scene, 895, 0, 2214)
+  const lighthouse = group(bay, 895, 0, 2214)
   lighthouse.add(assets.Beacon, assets.Lamp)
   const boats = ships.map(([x, z, t]) => {
     let b = assets.Ship.clone()
-    scene.add(b)
+    bay.add(b)
     b.position.set(x, 0, z)
     b.rotation.y = t
     return b
@@ -402,18 +425,35 @@ export function world(scene, assets) {
       vertexShader:
         'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}',
       fragmentShader: `varying vec3 p;uniform float time;
- void main(){vec2 uv=vec2(atan(p.x,p.z)*31.51268,asin(clamp(p.y/4000.,0.,1.))*31.51);
+ void main(){vec3 dir=normalize(p);vec2 uv=48.*dir.xz/(1.+dir.y);
  vec2 d=vec2(1.,1.73205);vec2 a=mod(uv,d)-d*.5,b=mod(uv-d*.5,d)-d*.5;
  vec2 g=abs(dot(a,a)<dot(b,b)?a:b);float h=max(dot(g,vec2(.5,.866)),g.x);
  float edge=smoothstep(.5-max(fwidth(h)*1.5,.009),.5,h);float k=1.-smoothstep(0.,1450.,distance(cameraPosition,p));
- gl_FragColor=linearToOutputTexel(sRGBTransferEOTF(vec4(.19,.91,1.,(.067+.68*k)*edge+.018+k*(.1+.07*sin(time*5.-uv.y*2.)))));}`,
+ gl_FragColor=linearToOutputTexel(sRGBTransferEOTF(vec4(.19,.91,1.,(.044+.68*k)*edge+.009+k*(.1+.07*sin(time*5.-uv.y*2.)))));}`,
     }),
   )
-  return (t, eye, planes, fleet, shipTime) => {
-    updateOcean(t, eye, boats, planes, fleet, shipTime)
-    updateClouds(t, eye)
+  let previous = -1
+  const others = []
+  return (t, eye, planes, fleet, shipTime, arena = 0) => {
+    if (previous !== arena) {
+      previous = arena
+      if (arena && !others[arena]) {
+        others[arena] = landscape(arena, terrain)
+        scene.add(others[arena])
+      }
+      bay.visible = !arena
+      others.forEach((obj, i) => (obj.visible = arena === i))
+      sun.color.setHex([0xffd89e, 0xdcefff, 0xff9854][arena])
+      hemi.color.setHex([0xa8ceff, 0x9bd8ff, 0xe2b2ef][arena])
+      scene.fog.color.setHex([0xbac4e1, 0x9ac9e0, 0xc98a79][arena])
+      scene.fog.density = [0.00031, 0.00027, 0.00033][arena]
+      sky.material.uniforms.arena.value = arena
+    }
+    sky.material.uniforms.time.value = t
+    updateOcean(t, eye, boats, planes, fleet, shipTime, arena)
+    updateClouds(t, eye, arena)
     dome.material.uniforms.time.value = t
-    updateForest(eye)
+    if (!arena) updateForest(eye)
     sky.position.copy(eye)
   }
 }

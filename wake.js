@@ -2,8 +2,8 @@ import * as T from 'three'
 import { ground, dir } from './sim.js'
 
 const smooth = T.MathUtils.smoothstep
-export function pressure(p, sea) {
-  if (p.dead || p.out || p.y > 65 || p.speed < 85 || ground(p.x, p.z) > 0) return 0
+export function pressure(p, sea, arena = 0) {
+  if (p.dead || p.out || p.y > 65 || p.speed < 85 || ground(p.x, p.z, arena) > 0) return 0
   const h = Math.max(0, p.y - sea)
   return (1 - smooth(h, 4, 57)) * smooth(p.speed, 85, 293)
 }
@@ -71,7 +71,7 @@ export function wakes(scene, uniforms, seaVertex) {
     for (const p of planes) {
       const path = paths[p.i]
       while (path.length && time - path[0].t > 1.45) path.shift()
-      const strength = pressure(p, p.y < 65 ? level(p.x, p.z, time) : 0)
+      const strength = pressure(p, p.y < 65 ? level(p.x, p.z, time) : 0, uniforms.arena?.value)
       let head = path.at(-1)
       if (strength > 0.005) {
         const forward = dir(p).setY(0)

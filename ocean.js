@@ -1,3 +1,4 @@
+import { terrainField, side, cell } from './arenas.js'
 import { fleetAt, shipAt } from './patrol.js'
 import { wakes } from './wake.js'
 import * as T from 'three'
@@ -35,7 +36,7 @@ export function level(x, z, t) {
   }
   return h
 }
-function coastMap() {
+function coastMap(heights, stride, spacing) {
   // Two-pass chamfer distance, including partial cells on the waterline.
   const dist = Float32Array.from(heights, (h) => (h >= 0 ? 0 : 450))
   for (let step of [1, -1]) {
@@ -140,7 +141,7 @@ void main(){
  gl_Position=projectionMatrix*viewMatrix*vec4(worldPos,1.);
 }`
 const fragmentShader = `
-uniform sampler2D coast,detail;
+uniform sampler2D coast,detail;uniform float arena;
 uniform float time;
 uniform vec4 vessels[6];
 uniform vec2 washData[6];
@@ -151,7 +152,7 @@ void main(){
  vec3 E=cameraPosition-worldPos;
  float d=length(E);E=normalize(E);
  vec3 S=normalize(vec3(.32,.23,-.89));
- vec4 bank=texture2D(coast,p/7216.+.5);
+ vec4 bank=texture2D(coast,p/(arena>.5?7224.:7216.)+.5);
  vec4 bed=texture2D(detail,p/931.);
  vec4 large=texture2D(detail,p/369.-time*vec2(.012,.005));
  vec4 mid=texture2D(detail,vec2(.81*p.x+.59*p.y,.81*p.y-.59*p.x)/119.-vec2(.021,-.009)*time);
@@ -187,7 +188,7 @@ void main(){
  float contact=0.;
  float wall=min(length(base*vec2(1.33,1.))-42.,length(p-vec2(895.,2214.))-32.);
  float propWash=0.;
- if(p.y>520.&&p.y<3200.&&abs(p.x)<2200.){
+ if(arena<.5&&p.y>520.&&p.y<3200.&&abs(p.x)<2200.){
  for(int i=0;i<6;i++){
  vec4 ship=vessels[i];
  vec2 q=p-ship.xy;
@@ -213,6 +214,18 @@ void main(){
  wall=min(wall,hull);
  shadow=max(shadow,1.-smoothstep(1.,13.,hull));
  }}
+ if(arena>.5){
+   wall=5000.;iron=0.;shadow=0.;
+   if(arena>1.5){
+     water=water*vec3(.69,.32,.45)+vec3(.09,.018,.026);
+     sky=mix(vec3(.91,.39,.27),vec3(.122,.088,.244),smoothstep(0.,.73,abs(refl.y)));
+     gold=vec3(1.,.43,.13);
+   }else{
+     water=water*vec3(.56,.83,.96);
+     sky=mix(vec3(.53,.83,.95),vec3(.028,.155,.34),smoothstep(0.,.68,abs(refl.y)));
+     gold=vec3(.93,.89,.82);
+   }
+ }
  sky=mix(sky,vec3(.39,.133,.09),iron*.85);
  float shore=min(nearShore,wall);
  float wash=shore+3.*(large.b-.5)+worldPos.y*1.25;
@@ -229,7 +242,7 @@ void main(){
  color=mix(color,vec3(.82,.975,1.)+grain*.18,foam);
  color=mix(color,vec3(.015,.066,.107),contact*.8);
  color*=1.-shadow*.41;
- gl_FragColor=linearToOutputTexel(sRGBTransferEOTF(vec4(mix(color,vec3(.65,.72,.82),smoothstep(530.,4680.,d)),1.)));
+ gl_FragColor=linearToOutputTexel(sRGBTransferEOTF(vec4(mix(color,arena>1.5?vec3(.84,.49,.38):arena>.5?vec3(.53,.76,.87):vec3(.65,.72,.82),smoothstep(530.,4680.,d)),1.)));
 }`
 export function ocean(scene) {
   // Keep the fine part of the grid under the viewer, shared by both eyes.
@@ -239,10 +252,12 @@ export function ocean(scene) {
     return v * 242 + v ** 7 * 1190 + v ** 21 * 8500
   }
   for (let i = 0; i < pos.count; i++) pos.setXY(i, grow(pos.getX(i)), grow(pos.getY(i)))
+  const coasts = [coastMap(heights, stride, spacing)]
   const uniforms = {
+    arena: { value: 0 },
     time: { value: 0 },
     centre: { value: new T.Vector2() },
-    coast: { value: coastMap() },
+    coast: { value: coasts[0] },
     detail: { value: detailMap() },
     washData: { value: ships.map(() => new T.Vector2()) },
     vessels: { value: ships.map(([x, z, a]) => new T.Vector4(x, z, Math.sin(a), Math.cos(a))) },
@@ -254,10 +269,13 @@ export function ocean(scene) {
   surface.frustumCulled = false
   scene.add(surface)
   const wake = wakes(scene, uniforms, vertexShader)
-  return (t, eye, boats, planes, fleet = fleetAt(t), shipTime = t) => {
+  return (t, eye, boats, planes, fleet = fleetAt(t), shipTime = t, arena = 0) => {
+    uniforms.arena.value = arena
+    uniforms.coast.value = coasts[arena] ??= coastMap(terrainField(arena), side, cell)
     if (planes !== undefined) wake(planes, t, level)
     uniforms.time.value = t
     uniforms.centre.value.set(eye.x, eye.z)
+    if (arena) return
     boats.forEach((b, i) => {
       const [x, z, a, speed = 0] = fleet[i],
         s = Math.sin(a),

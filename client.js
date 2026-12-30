@@ -1,3 +1,4 @@
+import { arenaNames, arenaId } from './arenas.js'
 import { ringCourse } from './rings.js'
 import { courses, clockText, beginTrial, raceStep } from './trials.js'
 import { flightLink } from './network.js'
@@ -82,6 +83,57 @@ if (!pref.directFlight) {
   pref.directFlight = true
   pref.free = true
   save()
+}
+pref.arena = arenaId(pref.arena)
+let arenaBack = 'home',
+  previewArena = 0
+function arenas() {
+  arenaBack = page
+  previewArena = pref.arena
+  nav('arenas')
+}
+function arenaMenu(l, r) {
+  txt('COROA DO CÉU    /    SELEÇÃO DE ARENA', l, 55, 17, cyan)
+  txt('Arenas', l, 122, 62, white, 'left', 'italic 900')
+  const descriptions = [
+    ['Ponte, cidade e ilhas tropicais', 'Passe sob a ponte e siga a frota.'],
+    ['Montanhas de gelo e canais estreitos', 'Use os vales para despistar rivais.'],
+    ['Ilhas vulcânicas ao pôr do sol', 'Contorne as crateras e corte pela costa.'],
+  ]
+  arenaNames.forEach((name, i) =>
+    btn(
+      '0' + (i + 1) + '    ' + name,
+      l,
+      204 + i * 78,
+      385,
+      65,
+      () => {
+        previewArena = i
+        focus = 3
+      },
+      i === previewArena,
+    ),
+  )
+  btn(
+    arenaBack === 'training' ? 'Decolar' : 'Confirmar arena',
+    l,
+    480,
+    385,
+    60,
+    () => {
+      pref.arena = previewArena
+      save()
+      if (arenaBack === 'training') launch(false, true)
+      else nav(arenaBack)
+    },
+    true,
+  )
+  btn('Voltar', l, 610, 240, 57, pause)
+  rect(r - 530, 516, 530, 151, '#061a2bee')
+  rect(r - 530, 516, 5, 151, gold)
+  txt(arenaNames[previewArena].toUpperCase(), r - 506, 551, 26, gold, 'left', 'italic 900')
+  txt(descriptions[previewArena][0], r - 506, 597, 22, white)
+  txt(descriptions[previewArena][1], r - 506, 632, 20, cyan)
 }
 const speedBlur = boostBlur(R)
 let surge = 0
@@ -507,7 +559,7 @@ function leave() {
 }
 function launch(online = false, training = false, course = null) {
   if (!online) {
-    s = create(shared, training || course != null, course == null)
+    s = create(shared, training || course != null, course == null, course == null ? pref.arena : 0)
     me = 0
     s.planes[0] = pilot(0, pref.j, pilotName || 'Você')
     if (course != null) beginTrial(s, course)
@@ -546,7 +598,9 @@ function join(id, session) {
       : 'wss://coroa-do-ceu.onrender.com',
   ))
   sock.onopen = () =>
-    sock.send(JSON.stringify({ code: id, session, j: pref.j, bots, shared, name: pilotName }))
+    sock.send(
+      JSON.stringify({ code: id, session, j: pref.j, bots, shared, arena: pref.arena, name: pilotName }),
+    )
   sock.onclose = () => {
     if (sock !== ws) return
     if (room?.live && s && s.win < 0) {
@@ -625,6 +679,7 @@ function pause() {
     nav('pause')
     back = 'pause'
   } else if (on('pause')) resume()
+  else if (on('arenas')) nav(arenaBack === 'training' ? 'home' : arenaBack)
   else if (on('finish')) races(chosen)
   else if (!on('home')) {
     if (['options', 'calibrate', 'controls'].includes(page)) nav(back)
@@ -923,15 +978,10 @@ function menu() {
   grad.addColorStop(0.33, '#062239e6')
   grad.addColorStop(0.74, '#0d2d4612')
   grad.addColorStop(1, '#0d2d4600')
-  rect(
-    0,
-    0,
-    W,
-    H,
-    vr ? (on('home') || on('jets') ? grad : '#061828f5') : on('home') || on('jets') ? grad : '#061828ef',
-  )
+  rect(0, 0, W, H, on('home') || on('jets') || on('arenas') ? grad : vr ? '#061828f5' : '#061828ef')
   let l = 56,
     r = W - 56
+  if (on('arenas')) return arenaMenu(l, r)
   if (on('trials') || on('finish')) return courseMenu()
   if (on('home') || on('jets')) {
     for (let i = 0; i < 3; i++) line(l + 9 + i * 11, 48, l + i * 11, 63, gold, 6)
@@ -939,13 +989,19 @@ function menu() {
     if (on('home')) {
       txt('COROA', l - 4, 132, 87, white, 'left', 'italic 1000')
       txt('DO CÉU', l - 4, 209, 83, gold, 'left', 'italic 1000')
-      txt('BAÍA DA COROA    /    COMBATE AÉREO', l, 276, 16, cyan)
+      txt(arenaNames[pref.arena].toUpperCase() + '    /    COMBATE AÉREO', l, 276, 16, cyan)
       ;[
         ['Jogar', () => nav('play')],
         ['Multiplayer', () => nav('online')],
         ['Circuito de aros', () => races()],
         ['Aeronaves', () => nav('jets')],
-        ['Treino livre', () => launch(false, true)],
+        [
+          'Treino livre',
+          () => {
+            arenas()
+            arenaBack = 'training'
+          },
+        ],
         [
           'Opções',
           () => {
@@ -954,6 +1010,7 @@ function menu() {
           },
         ],
       ].forEach(([a, f], i) => btn(a, l, 302 + i * 55, 332, 48, f, i === 0))
+      btn('Arenas   /   ' + arenaNames[pref.arena], r - 485, 482, 485, 54, arenas, false, true)
       if (immersive || vr) btn(vr ? 'Sair do VR' : 'Entrar em VR', l, 639, 332, 47, enterVR, true, true)
       else txt(mobile ? 'TOQUE    /    GAMEPAD' : 'MOUSE + TECLADO    /    GAMEPAD', l, 662, 16, muted)
     } else {
@@ -982,7 +1039,7 @@ function menu() {
     })
     if (!vr) {
       rect(r - 177, 35, 177, 35, '#071c2ddd')
-      txt('ALFA     /     0.9.0', r - 88, 53, 16, white, 'center')
+      txt('ALFA     /     0.10.0', r - 88, 53, 16, white, 'center')
     }
     return
   }
@@ -1008,6 +1065,7 @@ function menu() {
       back = 'play'
       nav('controls')
     })
+    action('Arena   /   ' + arenaNames[pref.arena], 3, arenas)
     info('01    Atravesse a coroa dourada.', 0, gold)
     info('02    Sobreviva até o fim da contagem.', 1, white)
     info('03    O tiro fatal transfere a coroa.', 2, white)
@@ -1030,6 +1088,7 @@ function menu() {
         pilotName = names[(names.indexOf(pilotName) + 1) % 8]
       }
     })
+    btn('Arena   /   ' + arenaNames[pref.arena], 530, 553, 484, 58, arenas)
     info('Código da sala', 0, cyan)
     ;[...'0123456789ABCDEF', '⌫'].forEach((v, i) =>
       btn(
@@ -1065,6 +1124,8 @@ function menu() {
       0,
       cyan,
     )
+    txt('ARENA', l, 401, 17, cyan)
+    txt(arenaNames[arenaId(room.arena)], l, 439, 29, gold)
     room.players.forEach((n, i) => info('0' + (i + 1) + '     ' + n, i + 1, white))
   }
   if (on('pause')) {
@@ -1721,7 +1782,7 @@ function drawDash(p) {
       y = i % 2 ? 122 : 10,
       v = [
         p.speed * 3.6,
-        Math.max(0, p.y - ground(p.x, p.z)),
+        Math.max(0, p.y - ground(p.x, p.z, s?.arena)),
         race ? race.index : p.hp,
         race ? Math.ceil(race.course.targets[2] - Math.max(0, s.time)) : 100 * p.heat,
       ][i],
@@ -2094,7 +2155,7 @@ function history(p) {
     fx(1220, 870, 0.18, 0.29, 'square')
     alarm = tm + 0.43
   }
-  if (p.y < ground(p.x, p.z) + 65 && p.pitch < -0.1 && tm > alarm) {
+  if (p.y < ground(p.x, p.z, s?.arena) + 65 && p.pitch < -0.1 && tm > alarm) {
     fx(660, 340, 0.26, 0.22)
     alarm = tm + 0.47
   }
@@ -2182,8 +2243,8 @@ function external(v, range, fleet) {
         .normalize()
         .multiplyScalar(d)
         .add(target)
-      pos.y = Math.max(ground(pos.x, pos.z) + 5, pos.y)
-      if (!solid(pos, fleet) && clear(pos, target, fleet)) return pos
+      pos.y = Math.max(ground(pos.x, pos.z, s.arena) + 5, pos.y)
+      if (!solid(pos, fleet, s.arena) && clear(pos, target, fleet, s.arena)) return pos
     }
   }
   return target.addScaledVector(up, range)
@@ -2299,9 +2360,18 @@ function frame() {
     rep = active && replay && !replay.skip,
     inside = cal || (active && (vr || !pref.third) && !rep)
   const shipTime = active ? (ws && playing ? (link.time ?? s.time) : s.time) : tm
-  const traffic = active && !s.patrol ? ships : fleetAt(shipTime)
+  const arena = active
+    ? arenaId(s.arena)
+    : on('arenas')
+      ? previewArena
+      : on('room')
+        ? arenaId(room.arena)
+        : on('trials') || on('finish')
+          ? 0
+          : pref.arena
+  const traffic = arena ? [] : active && !s.patrol ? ships : fleetAt(shipTime)
   let here = active ? p : { ...pilot(0, pref.j, 'Teste'), gas: 0 }
-  showcase.visible = !active && !cal
+  showcase.visible = !active && !cal && !on('arenas')
   cabin.visible = !!inside
   door.visible = !!(active && s.time < 0.75)
   if (door.visible) {
@@ -2319,8 +2389,11 @@ function frame() {
   }
   let occluded = false
   studioLight.intensity = showcase.visible ? 440 : 0
-  if (showcase.visible) {
-    rig.position.set(0, 790, 1400)
+  if (on('arenas')) {
+    rig.position.set(50, 990, 3100)
+    rig.rotation.set(vr ? 0 : -0.23, 0, 0)
+  } else if (showcase.visible) {
+    rig.position.set(0, arena ? 1180 : 790, 1400)
     rig.rotation.set(vr ? 0 : -0.165, 0, 0)
     showcase.position
       .copy(rig.position)
@@ -2335,7 +2408,7 @@ function frame() {
       cam.position.set(0, 4.9, 18)
       const view = cam.position.clone().applyQuaternion(rig.quaternion)
       for (let t = 0.1; t <= 1.01; t += 0.1) {
-        if (solid(vec(here).addScaledVector(view, t), traffic)) {
+        if (solid(vec(here).addScaledVector(view, t), traffic, s.arena)) {
           cam.position.multiplyScalar(Math.max(0.04, t - 0.12))
           if (t < 0.55) occluded = true
           break
@@ -2401,7 +2474,7 @@ function frame() {
   const eye = rep ? replayCam.position : cam.getWorldPosition(new V())
   const fleet = rep ? data.fleet || traffic : traffic
   const seaTime = rep ? data.time : shipTime
-  sky(tm, rig.position, data ? data.planes : null, fleet, seaTime)
+  sky(tm, rig.position, data ? data.planes : null, fleet, seaTime, arena)
   drawShots(data, eye, tm, inside, me)
   effects(dt, rep ? replayCam.position : rig.position)
   audio(playing ? p : null, s, c, pref.volume, pref.effects, pref.engines)
@@ -2411,13 +2484,13 @@ function frame() {
     const previousTarget = R.getRenderTarget()
     try {
       R.xr.enabled = false
-      sky(tm, replayCam.position, undefined, fleet, seaTime)
+      sky(tm, replayCam.position, undefined, fleet, seaTime, arena)
       R.setRenderTarget(rt)
       R.render(scene, replayCam)
     } finally {
       R.setRenderTarget(previousTarget)
       R.xr.enabled = true
-      sky(tm, rig.position, undefined, fleet, seaTime)
+      sky(tm, rig.position, undefined, fleet, seaTime, arena)
     }
     monitor.visible = true
   }

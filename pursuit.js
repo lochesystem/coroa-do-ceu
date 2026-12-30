@@ -36,7 +36,7 @@ export function pursuit() {
         if (!eligible(q)) continue
         const distance = dist(q, p)
         if (distance < 48 || distance >= nearest || forward.dot(vec(q).sub(p).normalize()) < 0.5) continue
-        if (!clear(p, q, fleet)) continue
+        if (!clear(p, q, fleet, s.arena)) continue
         nearest = distance
         id = q.i
         previousDeaths = q.deaths
@@ -47,10 +47,11 @@ export function pursuit() {
     if (!eligible(q) || q.deaths !== previousDeaths || dist(p, q) > 1500) return stop('Alvo perdido')
     const local = vec(q).sub(p).applyQuaternion(rot(p).invert())
     if (local.z >= 0 || local.length() < 38) return stop('Voo manual • alvo passou')
-    if (!clear(p, q, fleet)) return stop('Alvo encoberto')
+    if (!clear(p, q, fleet, s.arena)) return stop('Alvo encoberto')
     const ahead = vec(p).addScaledVector(forward, Math.max(85, p.speed * 0.86))
     ahead.y -= 8
-    if (ahead.length() > 3560 || !clear(p, ahead, fleet)) return stop('Retome o controle • obstáculo')
+    if (ahead.length() > 3560 || !clear(p, ahead, fleet, s.arena))
+      return stop('Retome o controle • obstáculo')
     // Ramp up turn rate in the aircraft frame, including when inverted.
     age += dt
     const rate = Math.min(1, age / 0.36) * 0.48
