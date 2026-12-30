@@ -9,6 +9,7 @@ export function cinema(renderer, scene, camera) {
     direction = new T.Vector3(0.32, 0.23, -0.89).normalize(),
     sunPos = new T.Vector3()
   const uniforms = {
+    style: { value: new T.Vector2() },
     picture: { value: null },
     zbuf: { value: null },
     pixel: { value: new T.Vector2() },
@@ -26,7 +27,7 @@ export function cinema(renderer, scene, camera) {
  #include <tonemapping_pars_fragment>
  varying vec2 p;
  uniform sampler2D picture,zbuf;
- uniform vec2 pixel,planes;
+ uniform vec2 pixel,planes,style;
  uniform vec3 light;
  float depthAt(vec2 uv){
  float z=texture2D(zbuf,uv).r;
@@ -40,7 +41,7 @@ export function cinema(renderer, scene, camera) {
  void main(){
  vec3 sceneRGB=texture2D(picture,p).rgb;
  float z=depthAt(p);
- vec3 bloom=vec3(0.);
+ vec3 bloom=vec3(0.),soft=vec3(0.);
  float occ=0.;
  vec2 ray=vec2(.927,.375);
  for(int i=0;i<6;i++){
@@ -48,9 +49,12 @@ export function cinema(renderer, scene, camera) {
  vec2 offset=ray*pixel*radius;
  if(z<2500.)occ+=blocked(z,depthAt(p+offset),depthAt(p-offset));
  vec3 a=texture2D(picture,p+offset).rgb,b=texture2D(picture,p-offset).rgb;
+ soft+=a+b;
  bloom+=clamp(a-.78,0.,2.5)+clamp(b-.78,0.,2.5);
  ray=mat2(.362,.932,-.932,.362)*ray;
  }
+ // Reuse samples for a light background defocus in the hangar only.
+ sceneRGB=mix(sceneRGB,soft/12.,style.y*.24*smoothstep(24.,130.,z));
  sceneRGB*=1.-.035*occ;
  sceneRGB+=bloom*.016;
  vec2 delta=light.xy-p;
@@ -65,17 +69,23 @@ export function cinema(renderer, scene, camera) {
  }
  vec3 film=ACESFilmicToneMapping(sceneRGB);
  vec3 c=mix(min(sceneRGB,vec3(1.)),film,.73);
+ c*=1.-style.x*.095*smoothstep(.12,.5,dot(p-.5,p-.5));
  gl_FragColor=linearToOutputTexel(vec4(c,1.));
  }`,
   })
   quad.add(new T.Mesh(new T.PlaneGeometry(2, 2), material))
   const key = scene.getObjectByName('Sun')
   let target,
+    lastArena,
     enabled = false
   const hdr = renderer.extensions.has('EXT_color_buffer_float')
   renderer.shadowMap.type = T.PCFSoftShadowMap
   renderer.shadowMap.autoUpdate = false
-  return (active) => {
+  return (active, ultra, exterior, hangar) => {
+    if (active && lastArena !== key.userData.arena) {
+      renderer.shadowMap.needsUpdate = true
+      lastArena = key.userData.arena
+    }
     if (active !== enabled) {
       enabled = active
       key.castShadow = renderer.shadowMap.enabled = enabled
@@ -89,14 +99,19 @@ export function cinema(renderer, scene, camera) {
       renderer.render(scene, camera)
       return
     }
+    uniforms.style.value.set(exterior ? 1 : 0, hangar && ultra ? 1 : 0)
     renderer.getDrawingBufferSize(size)
     // Bound the resolve buffers on high-DPI desktops. The HUD retains native resolution.
-    const scale = Math.min(1, Math.sqrt(2350000 / (size.x * size.y)))
+    const scale = Math.min(1, Math.sqrt((ultra ? 4150000 : 2350000) / (size.x * size.y)))
     size.multiplyScalar(scale).floor()
     if (!target) {
       const type = hdr ? T.HalfFloatType : T.UnsignedByteType
       const gl = renderer.getContext()
-      const supported = gl.getInternalformatParameter(gl.RENDERBUFFER, hdr ? gl.RGBA16F : gl.RGBA8, gl.SAMPLES)
+      const supported = gl.getInternalformatParameter(
+        gl.RENDERBUFFER,
+        hdr ? gl.RGBA16F : gl.RGBA8,
+        gl.SAMPLES,
+      )
       target = new T.WebGLRenderTarget(size.x, size.y, {
         type,
         depthTexture: new T.DepthTexture(size.x, size.y),

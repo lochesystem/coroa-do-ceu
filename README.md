@@ -1,9 +1,17 @@
 # Coroa do Céu • Twin Tails
-### Alfa 0.10.0
+### Alfa 0.11.0
 
-[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.10.0) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
+[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.11.0) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
 
 Dispute uma única coroa na Baía da Coroa. Decole, atravesse o marcador dourado e sobreviva por cinco minutos. O piloto que acertar o tiro fatal fica com a coroa. O tempo reinicia a cada transferência, exceto quando a sala escolhe **Tempo herdado**. Em caso de colisão fatal a coroa fica livre. Quem cai vê a cena por fora e volta à garagem em cinco segundos.
+
+## Cabines • 0.11.0
+
+[Antes e depois da Andorinha](docs/cabine-0110.jpg) · [As quatro cabines](docs/cabines-0110.jpg)
+
+As capturas mostram a câmera do piloto simulada no navegador. As quatro aeronaves mantêm o assento e os pivôs de controle. Removemos as chaves decorativas e os mostradores fixos. O painel agora indica o nitro junto à potência e mantém o calor da metralhadora no modo de combate.
+
+Para gerar só os interiores, rode `blender -b -t 2 -P tools/fleet.py -- --cabins-only`. O Blender grava coordenadas UV e oclusão nos vértices. O cliente gera as texturas de cor, rugosidade e relevo uma vez e compartilha os mapas entre as aeronaves. A luz indireta é aproximada com iluminação hemisférica e reflexos do céu e da superfície de cada arena.
 
 ## Arenas • 0.10.0
 
@@ -59,7 +67,7 @@ Para testar, execute `node tests.mjs` e `node effects-test.mjs`. Para reconstrui
 
 Em **Opções**, ajuste Música, Efeitos e Motores de 0 a 100% com os botões de menos e mais. O volume de Motores inicia em 30% e inclui o som do turbo. No Quest, X aciona a pós-combustão assim que é pressionado. A centralização fica a cargo do headset ou do ajuste de assento.
 
-Em tela, **Luz e sombras** alterna entre Leve e Cinema. O modo Leve usa os materiais PBR, o mapa de normais das rochas, a oclusão pré-calculada e a névoa exponencial. O modo Cinema adiciona sombras solares estáticas com filtro PCF, oclusão por amostragem de profundidade, raios solares em espaço de tela, bloom e curva ACES Filmic. O buffer usa HDR e MSAA de até 4 amostras conforme suporte do dispositivo. O celular inicia no modo Leve e o WebXR sempre usa o modo Leve.
+Em tela, **Luz e sombras** alterna entre Leve, Cinema e Ultra. O modo Leve usa os materiais PBR, o mapa de normais das rochas, a oclusão pré-calculada e a névoa exponencial. O modo Cinema adiciona sombras solares estáticas com filtro PCF, oclusão por amostragem de profundidade, raios solares em espaço de tela, bloom e curva ACES Filmic. O buffer usa HDR e MSAA de até 4 amostras conforme suporte do dispositivo. O modo Ultra aumenta o limite do buffer de 2,35 para 4,15 megapixels e suaviza o fundo no menu do hangar. A vinheta fica restrita à vista externa com pós-processamento. O celular inicia no modo Leve e o WebXR sempre usa o modo Leve.
 
 Consulte o [prompt de revisão visual](docs/prompt-visual.md) para reproduzir a comparação. Com o servidor local rodando, execute `node testflight.mjs` para verificar a rolagem e o turbo com dois clientes.
 

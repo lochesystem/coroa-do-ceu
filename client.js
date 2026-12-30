@@ -1,3 +1,4 @@
+import { finishFleet } from './finishes.js'
 import { arenaNames, arenaId } from './arenas.js'
 import { ringCourse } from './rings.js'
 import { courses, clockText, beginTrial, raceStep } from './trials.js'
@@ -63,6 +64,7 @@ let pref = {
   j: 0,
   volume: 0.6,
   engines: 0.3,
+  ultra: false,
   cinema: !mobile && !/OculusBrowser|Quest|Android/i.test(navigator.userAgent),
   effects: 0.8,
   soft: true,
@@ -450,7 +452,7 @@ async function boot() {
     loadBay(loader),
     Promise.all(
       ['Jet', 'Cabin'].flatMap((n) =>
-        [0, 1, 2, 3].map(async (j) => (await loader.loadAsync('assets/' + n + j + '.glb?v=030')).scene),
+        [0, 1, 2, 3].map(async (j) => (await loader.loadAsync('assets/' + n + j + '.glb?v=0110')).scene),
       ),
     ),
     loader.loadAsync('assets/Lanca.glb?v=071'),
@@ -462,6 +464,7 @@ async function boot() {
   scene.add(door)
   model = all.slice(0, 4)
   cab = all.slice(4)
+  all.forEach((root, i) => finishFleet(root, i >= 4))
   for (let i = 0; i < 4; i++) {
     for (let [name, list] of [
       ['Grip', grips],
@@ -1039,7 +1042,7 @@ function menu() {
     })
     if (!vr) {
       rect(r - 177, 35, 177, 35, '#071c2ddd')
-      txt('ALFA     /     0.10.0', r - 88, 53, 16, white, 'center')
+      txt('ALFA     /     0.11.0', r - 88, 53, 16, white, 'center')
     }
     return
   }
@@ -1214,13 +1217,15 @@ function menu() {
     })
     if (!vr)
       btn(
-        'Luz e sombras    ' + (pref.cinema ? 'Cinema' : 'Leve'),
+        'Luz e sombras    ' + (pref.cinema ? (pref.ultra ? 'Ultra' : 'Cinema') : 'Leve'),
         l + 315,
         619,
         390,
         55,
         () => {
-          pref.cinema = !pref.cinema
+          if (!pref.cinema) pref.cinema = true
+          else if (!pref.ultra) pref.ultra = true
+          else pref.ultra = pref.cinema = false
           save()
         },
         false,
@@ -1775,7 +1780,7 @@ function drawDash(p) {
   const rx = 480,
     ry = 124
   const race = s?.trial,
-    secondary = race ? p.nitro : p.heat
+    secondary = p.nitro
   const gauges = ['KM/H', 'ALT M', race ? 'AROS' : 'CASCO', race ? 'SEG' : 'CALOR']
   for (let i = 0; i < 4; i++) {
     let x = i < 2 ? 17 : 672,
@@ -1859,7 +1864,7 @@ function drawDash(p) {
     } else
       for (let t = 0; t < 13; t++)
         rect(x - 10, 190 - t * 12, 20, 8, t < (k < 0 ? gas : secondary) * 13 ? accent : '#48535d')
-    txt(k < 0 ? 'POT' : race ? 'N2' : 'MG', x, 30, 20, accent, 'center')
+    txt(k < 0 ? 'POT' : 'NITRO', x, 30, k < 0 ? 20 : 15, accent, 'center')
     txt(Math.round((k < 0 ? gas : secondary) * 100), x, 215, 22, white, 'center')
   }
   for (let r of [48, 86, 113]) ring(rx, ry, r, accent + '76', 2)
@@ -2549,7 +2554,7 @@ function frame() {
     ui.m.visible = !playing || !!replay || tm < until
     if (ui.m.visible) ui.tex.needsUpdate = true
   }
-  drawView(!vr && pref.cinema)
+  drawView(!vr && pref.cinema, pref.ultra, !inside, !active && !inside)
   if (vr || !pref.motion || !playing || replay || p.dead) surge = 0
   else {
     surge += ((p.turbo || p.boost ? 1 : 0) - surge) * (1 - Math.exp(-dt * 9))

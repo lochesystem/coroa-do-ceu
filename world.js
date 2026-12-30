@@ -145,25 +145,34 @@ export function world(scene, assets) {
   scene.add(sun, hemi)
   scene.background = new T.Color(0xaaccf6)
   scene.fog = new T.FogExp2(0xbac4e1, 0.00031)
-  const pixels = new Uint16Array(256 * 128 * 4)
-  for (let i = 0; i < pixels.length / 4; i++) {
-    let a = ((i % 256) / 256 - 0.5) * tau,
-      h = (Math.floor(i / 256) / 128 - 0.5) * Math.PI,
-      y = Math.sin(h),
-      l = Math.max(0, (Math.cos(h) * (Math.cos(a) * 0.32 - Math.sin(a) * 0.89) + 0.23 * y) / 0.974)
-    let c = new T.Color(y > 0 ? 0xffe6c4 : 0x446375).lerp(
-      new T.Color(y > 0 ? 0x428de6 : 0x092746),
-      Math.sqrt(Math.abs(y)),
-    )
-    let light = 32 * l ** 540 + 1.6 * l ** 18
-    ;[c.r + light, c.g + 0.72 * light, c.b + 0.34 * light, 1].forEach(
-      (v, j) => (pixels[i * 4 + j] = T.DataUtils.toHalfFloat(v)),
-    )
+  // Sky and ground radiance for glossy and diffuse reflections, once per visited arena.
+  const environments = []
+  function reflection(arena) {
+    const [rim, water, zenith, nadir, green, blue] = [
+      [0xffe6c4, 0x446375, 0x428de6, 0x092746, 0.72, 0.34],
+      [0xe9faff, 0x92b5c9, 0x326ea9, 0x406882, 0.94, 1.08],
+      [0xffae77, 0x985040, 0x523768, 0x2d2035, 0.39, 0.13],
+    ][arena]
+    const pixels = new Uint16Array(256 * 128 * 4)
+    for (let i = 0; i < pixels.length / 4; i++) {
+      let a = ((i % 256) / 256 - 0.5) * tau,
+        h = (Math.floor(i / 256) / 128 - 0.5) * Math.PI,
+        y = Math.sin(h),
+        l = Math.max(0, (Math.cos(h) * (Math.cos(a) * 0.32 - Math.sin(a) * 0.89) + 0.23 * y) / 0.974)
+      let c = new T.Color(y > 0 ? rim : water).lerp(
+        new T.Color(y > 0 ? zenith : nadir),
+        Math.sqrt(Math.abs(y)),
+      )
+      let light = 32 * l ** 540 + 1.6 * l ** 18
+      ;[c.r + light, c.g + green * light, c.b + blue * light, 1].forEach(
+        (v, j) => (pixels[i * 4 + j] = T.DataUtils.toHalfFloat(v)),
+      )
+    }
+    let env = new T.DataTexture(pixels, 256, 128, T.RGBAFormat, T.HalfFloatType)
+    env.mapping = T.EquirectangularReflectionMapping
+    env.needsUpdate = true
+    return env
   }
-  let env = new T.DataTexture(pixels, 256, 128, T.RGBAFormat, T.HalfFloatType)
-  env.mapping = T.EquirectangularReflectionMapping
-  env.needsUpdate = true
-  scene.environment = env
   scene.environmentIntensity = 0.72
   let r = rand(725),
     sky = mesh(
@@ -443,6 +452,9 @@ export function world(scene, assets) {
       }
       bay.visible = !arena
       others.forEach((obj, i) => (obj.visible = arena === i))
+      sun.userData.arena = arena
+      scene.environment = environments[arena] ??= reflection(arena)
+      hemi.groundColor.setHex([0x786979, 0x87adbd, 0xb05734][arena])
       sun.color.setHex([0xffd89e, 0xdcefff, 0xff9854][arena])
       hemi.color.setHex([0xa8ceff, 0x9bd8ff, 0xe2b2ef][arena])
       scene.fog.color.setHex([0xbac4e1, 0x9ac9e0, 0xc98a79][arena])

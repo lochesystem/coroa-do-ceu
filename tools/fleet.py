@@ -1,6 +1,7 @@
 """Coroa do Céu / Série 03. From game/: blender -b -t 6 -P tools/fleet.py
 Distances in metres. Authoring frame x right, y up, z aft.
 """
+import sys
 import bpy as B, os, math as M, bmesh
 from mathutils import Vector
 from math import sin,cos,pi,tau
@@ -29,6 +30,26 @@ def finish(name):
  for m in mats:me.materials.append(m)
  for f,c,sm in zip(me.polygons,slots,soft):f.material_index=mats.index(c);f.use_smooth=sm
  bm=bmesh.new();bm.from_mesh(me);bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces));bm.to_mesh(me);bm.free()
+ if cabin:
+  # Planar UVs in metres and short-range ambient occlusion in linear RGB.
+  from mathutils.bvhtree import BVHTree
+  tree=BVHTree.FromPolygons([v.co for v in me.vertices],[p.vertices[:] for p in me.polygons])
+  layer=me.uv_layers.new(name='Surface')
+  colors=me.color_attributes.new(name='Color',type='BYTE_COLOR',domain='CORNER')
+  layer=me.uv_layers['Surface']
+  for p in me.polygons:
+   n=p.normal;axis=max(range(3),key=lambda i:abs(n[i]))
+   u=n.orthogonal().normalized();v=n.cross(u)
+   rays=[(n*.72+u*cos(k*tau/8)+v*sin(k*tau/8)).normalized() for k in range(8)]
+   scale=18 if mats[p.material_index].name=='Carbon' else 5
+   for i in p.loop_indices:
+    pos=me.vertices[me.loops[i].vertex_index].co
+    layer.data[i].uv=(pos[1 if axis==0 else 0]*scale,pos[1 if axis==2 else 2]*scale)
+    origin=pos.lerp(p.center,.035)+n*.0005
+    distances=[tree.ray_cast(origin,d,.128)[3] for d in rays]
+    value=1-.082*sum(1-t/.128 for t in distances if t!=None)
+    colors.data[i].color=(value,value,value,1)
+
  reset()
 def joinrings(rows,c,sm=False):
  n=len(rows[0]);N=n*len(rows)
@@ -185,15 +206,6 @@ def plane():
   elif j==3:turbine(s*1.34,.11,3.63,.59,3.73)
  if j==0:turbine(0,.06,4.98,.82,3.8)
  finish('Jet'+str(j))
-def gauge(x,y,r,z=-.608):
- for k,(f,c) in enumerate([(1,steel),(.89,metal),(.82,black)]):
-  tube(x,y,z-.045,z+k*.002,r*f,c,n=18)
- for k in range(13):
-  a=-.74+k*.38
-  edge((x+r*.64*cos(a),y+r*.64*sin(a),z+.006),(x+r*.77*cos(a),y+r*.77*sin(a),z+.006),r*.029,signal if k%3==0 else white,4)
- a=pi*abs(sin(x*7+y*8))
- edge((x,y,z+.007),(x+r*.59*cos(a),y+r*.59*sin(a),z+.007),.0025,trim,4)
- tube(x,y,z+.005,z+.011,r*.12,steel,n=8)
 def cockpit():
  # Sill and lap tub. The optical centre is (0,0,0); the instrument face ends at z=-.635.
  block(0,-.93,-.16,1.33,.08,2.05,black,.12)
@@ -206,8 +218,7 @@ def cockpit():
   block(s*.622,-.545,-.19,.113,.86,1.69,carbon,.05)
   block(s*.577,-.117,-.15,.082,.039,1.65,paint,.02)
   block(s*.538,-.121,-.14,.016,.02,1.54,steel)
-  for k in range(10):
-   block(.554*s,-.092,.47-.14*k,.015,.012,.028,metal)
+  edge((.554*s,-.099,.47),(.554*s,-.099,-.79),.003,metal)
   # Each canopy has its own arch profile and rake. No strut across the aiming line.
   if j==0:
    path=[(.57*cos(k*pi/16),-.112+.605*sin(k*pi/16),-.62+.24*sin(k*pi/16)) for k in range(9)]
@@ -218,128 +229,81 @@ def cockpit():
    for a,b in zip(chain,chain[1:]):
     edge((s*a[0],*a[1:]),(s*b[0],*b[1:]),width,carbon,8)
     edge((s*a[0],a[1],a[2]+width),(s*b[0],b[1],b[2]+width),width*.27,steel if j==2 else paint,6)
-  # consoles, recessed toggle banks and arming covers
-  block(s*.485,-.535,-.12,.22,.23,1.21,black,.025)
-  block(s*.517,-.39,-.13,.128,.074,1.12,steel,.02)
-  for k in range(3):
-   z=.229-k*.35
-   block(.515*s,-.349,z,.115,.015,.319,carbon,.015)
-   for l in range(4):
-    u=z-.116+l*.074
-    block(.49*s,-.336,u,.041,.019,.045,paint if l==0 else black,.006)
-    block(.49*s,-.325,u,.027,.005,.01,signal if (l+k)%3==0 else trim)
-    edge((s*.546,-.344,u),(s*.546,-.31,u+.012),.007,metal)
-  block(.364*s,-.524,-.27,.156,.07,.53,carbon,.016)
-  for k in range(9):block(.421*s,-.486,k*.046-.46,.026,.005,.007,white if k%4==0 else steel)
+  # Padded forearm rests with a rolled seam and a recessed throttle track
+  block(s*.485,-.535,-.12,.22,.23,1.21,carbon,.025)
+  block(s*.484,-.414,.068,.158,.064,.57,leather,.04)
+  for q in [-1,1]:
+   edge((s*.484+.061*q,-.382,.30),(s*.484+.061*q,-.382,-.173),.002,steel)
+  block(s*.485,-.415,-.429,.158,.02,.391,steel,.024)
+  block(s*.485,-.405,-.429,.148,.01,.382,black,.024)
+  for q in [-1,1]:
+   edge((s*.485+.059*q,-.40,-.587),(s*.485+.059*q,-.40,-.275),.003,metal)
+  block(.364*s,-.524,-.27,.156,.07,.53,steel,.016)
+  block(.364*s,-.493,-.27,.12,.015,.497,black,.015)
   for k in range(2):
    x=s*(.126+k*.046)
    edge((x,-.89,-.45),(x,-.735,-.675),.012,steel)
   block(s*.15,-.73,-.66,.161,.052,.14,steel,.017)
   for k in range(4):block(s*.15,-.70,-.712+k*.032,.13,.009,.01,black)
+ block(0,-.891,-.19,.57,.014,1.4,tread,.04)
+ # Machined chamfers, back to front. Keep the entire LCD clear at -.635.
+ def plate(x,y,z,w,h,d,c,b=.013):
+  def ring(r,t):
+   a=w/2-r;v=h/2-r;k=min(b,a*.75,v*.75)
+   return [(x+i,y+l,z+t) for i,l in [(-a+k,-v),(a-k,-v),(a,-v+k),(a,v-k),(a-k,v),(-a+k,v),(-a,v-k),(-a,-v+k)]]
+  e=min(.004,d*.4,h*.12)
+  joinrings([ring(0,-d),ring(0,-e),ring(e,0)],c)
  block(0,-.545,-.843,1.27,.70,.333,carbon,.045)
- block(0,-.356,-.671,.924,.294,.052,steel,.018)
- block(0,-.36,-.654,.898,.26,.034,black,.013)
- block(0,-.194,-.776,1.17,.038,.287,black,.04)
- # Dashboard eyebrows
+ plate(0,-.369,-.658,1.16,.36,.046,carbon,.046)
+ plate(0,-.36,-.646,.927,.284,.023,steel,.023)
+ plate(0,-.36,-.641,.907,.266,.012,metal,.017)
+ plate(0,-.36,-.637,.902,.261,.009,black)
+ block(0,-.194,-.776,1.17,.038,.287,leather,.04)
  for s in [-1,1]:
-  if j==0:
-   for k in range(2):gauge(.519*s,-.294-.139*k,.061)
-   edge((.593*s,-.208,-.61),(.224*s,-.163,-.63),.022,paint,8)
-   edge((0,-.163,-.63),(.224*s,-.163,-.63),.022,steel,8)
-   for k in range(6):block((.067+.053*k)*s,-.213,-.625,.034,.013,.014,signal if k<3 else black)
-  elif j==1:
-   block(.521*s,-.349,-.644,.121,.266,.056,black,.016)
-   for k in range(10):
-    block(.514*s,-.446+.021*k,-.612,.075-.002*k,.012,.012,signal if k<5 else steel)
-   edge((.594*s,-.225,-.606),(.29*s,-.152,-.632),.028,paint)
-   edge((.29*s,-.152,-.632),(.135*s,-.212,-.627),.024,steel)
-   for k in range(4):block((.21+.047*k)*s,-.206,-.616,.034,.021,.013,trim if k==1 else carbon)
-  elif j==2:
-   block(.529*s,-.363,-.647,.14,.358,.056,steel,.012)
-   for k in range(3):gauge(.525*s,-.248-.11*k,.052)
-   block(.337*s,-.165,-.69,.388,.082,.139,steel,.015)
-   block(.337*s,-.164,-.612,.364,.065,.021,black,.006)
-   for k in range(6):
-    x=(.199+.055*k)*s
-    block(x,-.163,-.599,.038,.029,.01,trim if k in [0,2] else carbon)
-    block(x,-.162,-.592,.019,.006,.004,black)
-   for k in range(5):block(.598*s,-.217-k*.072,-.605,.019,.021,.023,metal)
-  else:
-   for k in range(7):
-    x=(.494+abs(k-3)*.014)*s
-    edge((x,-.439+.028*k,-.625),(x+s*.032,-.421+.028*k,-.625),.006,signal if k%3 else trim,5)
-   for k in range(7):
-    u=k/7;v=(k+1)/7
-    def arch(t):return (s*.54*t,-.152-.077*t*t,-.626)
-    edge(arch(u),arch(v),.021,carbon)
-    edge(tuple(Vector(arch(u))+Vector((0,.011,.016))),tuple(Vector(arch(v))+Vector((0,.011,.016))),.004,signal)
-  for k in range(5):
-   x=s*(.064+k*.075)
-   block(x,-.535,-.626,.059,.04,.067,steel,.006)
-   block(x,-.532,-.588,.04,.019,.012,trim if k==0 else black)
-   block(x,-.532,-.58,.02,.006,.006,signal if k==2 else metal)
-  tube(s*.408,-.534,-.652,-.584,.028,metal,n=12)
-  tube(s*.408,-.534,-.592,-.578,.022,black,n=12)
-  block(s*.408,-.524,-.575,.004,.016,.008,signal)
- block(0,-.203,-.622,.30,.04,.03,black,.012)
- label(['TT  /  ANDORINHA','VX  /  FALCAO','A-03  CONDOR','ARRAIA   IV'][j],0,-.203,-.603,.026,white,True)
- # Faceted instrument shrouds and identified master switches.
- for s in [-1,1]:
-  if j==0:
-   edge((.605*s,-.2,-.646),(.465*s,-.489,-.647),.016,steel)
-   block(.49*s,-.191,-.652,.185,.025,.11,black,.01)
-   for q in range(5):block((.438+q*.024)*s,-.176,-.653,.013,.008,.074,metal)
-  elif j==1:
-   edge((.466*s,-.212,-.612),(.421*s,-.498,-.611),.012,steel)
-   block(.521*s,-.185,-.656,.083,.069,.129,carbon,.012)
-   block(.521*s,-.19,-.59,.06,.024,.014,trim,.005)
-   label('ARM' if s>0 else 'PWR',s*.521,-.19,-.581,.016,black,True)
-  elif j==2:
-   for a in range(4):
-    x=(.38+a*.054)*s
-    block(x,-.569,-.657,.034,.052,.102,paint if a%2 else steel,.005)
-    edge((x,-.569,-.605),(x,-.549,-.577),.005,black)
-   for q in [-1,1]:
-    tube((.337+q*.179)*s,-.164,-.614,-.592,.008,metal,n=8)
-  else:
-   edge((.461*s,-.211,-.634),(.545*s,-.341,-.64),.014,paint)
-   edge((.545*s,-.341,-.64),(.452*s,-.476,-.64),.014,paint)
-  for q,name in enumerate(['AUX','NAV','COM','SYS','EXT'] if s<0 else ['RAD','HUD','DEF','ATK','PWR']):
-   label(name,s*(.064+q*.075),-.49,-.627,.0145,white,True)
-  for q in range(5):
-   block(s*.601,-.213-q*.029,-.604,.022,.011,.132,black)
-  edge((s*.579,-.138,.05),(s*.579,-.138,-.58),.009,signal,6)
+  for y in [-.232,-.488]:
+   tube(s*.451,y,-.647,-.642,.0055,metal,n=12)
+   tube(s*.451,y,-.643,-.641,.0028,black,n=6)
+  # Recessed demister vents and aircraft-specific glare shield
+  x=.514*s
+  plate(x,-.36,-.649,.078,.208,.018,steel,.024)
+  plate(x,-.36,-.644,.066,.196,.011,black,.021)
+  for k in range(10):
+   y=-.433+.016*k
+   edge((x-.026,y,-.642),(x+.026,y,-.642),.0035,steel,5)
+  path=[[(0,-.169),(.31,-.169),(.58,-.209)],[(0,-.18),(.29,-.154),(.58,-.223)],[(0,-.16),(.44,-.16),(.58,-.228)],[(.58*k/7,-.163-.063*(k/7)**2) for k in range(8)]][j]
+  for a,b in zip(path,path[1:]):
+   for z,r,m in [(-.649,.023,leather),(-.626,.0035,paint)]:
+    edge((s*a[0],a[1],z),(s*b[0],b[1],z),r,m,10)
+  edge((s*.58,-.221,-.641),(s*.568,-.506,-.641),.009,paint,8)
+  edge((s*.579,-.136,.05),(s*.579,-.136,-.58),.003,trim)
+ plate(0,-.205,-.626,.296,.041,.034,carbon)
+ label(['TT  /  ANDORINHA','VX  /  FALCAO','A-03  CONDOR','ARRAIA   IV'][j],0,-.205,-.625,.024,white,True)
  finish('Cabin'+str(j))
- # Controls are exported in pivot space. Client attaches them to tracked grip nodes.
- edge((0,0,0),(0,.195,0),.017,steel,12)
- for k in range(5):edge((0,k*.016,0),(0,k*.016+.012,0),.055-k*.006,black,10)
- edge((0,.144,-.01),(0,.279,.007),.034,black,10)
- for k in range(6):
-  edge((0,.167+.014*k,-.006+.001*k),(0,.171+.014*k,-.005+.001*k),.035,carbon,10)
- block(0,.267,.006,.091,.057,.078,paint,.017)
- if j==2:
-  for x in [-.046,.046]:block(x,.268,.009,.01,.06,.067,steel,.004)
- elif j==1:
-  block(.032,.228,.011,.036,.048,.078,carbon,.014)
- elif j==3:
-  edge((-.042,.26,.032),(.042,.26,.032),.006,signal)
- else:
-  edge((-.032,.207,0),(-.048,.265,.02),.009,paint)
- block(0,.267,.043,.08,.049,.019,carbon,.009)
- tube(-.018,.269,.052,.061,.015,trim,n=10)
- tube(.018,.269,.052,.065,.012,black,n=10)
- block(.018,.269,.066,.019,.006,.004,signal)
- block(0,.228,-.043,.036,.051,.019,trim,.005)
+ # Floating controls retain the tracked pivots.
+ edge((0,0,0),(0,.195,0),.017,metal,16)
+ for k in range(5):edge((0,k*.016,0),(0,k*.016+.012,0),.055-k*.006,black,16)
+ edge((0,.133,-.01),(0,.156,-.008),.039,steel,16)
+ joinrings([[(r*cos(i*tau/20),y,z+r*1.13*sin(i*tau/20)) for i in range(20)] for y,r,z in [(.15,.037,-.008),(.17,.034,-.006),(.213,.029,0),(.237,.035,.005),(.26,.036,.006)]],leather,True)
+ plate(0,.268,.042,.092,.064,.083,steel,.019)
+ plate(0,.268,.046,.082,.054,.011,carbon,.016)
+ tube(-.012,.269,.046,.049,.019,black,n=20)
+ tube(-.012,.269,.049,.054,.015,trim,.013,20)
+ edge((.014,.26,.047),(.027,.26,.047),.002,metal)
+ block(0,.228,-.043,.036,.051,.019,paint,.005)
  finish('Grip')
  block(0,.056,0,.04,.105,.063,steel,.009)
- edge((-.074,.115,0),(.074,.115,0),.04,black,12)
+ edge((-.074,.115,0),(.074,.115,0),.04,leather,20)
  for s in [-1,1]:
-  edge((.051*s,.115,0),(.068*s,.115,0),.044,paint,12)
- for k in range(5):block(-.034+k*.017,.155,0,.011,.004,.016,signal if k<4 else trim)
+  edge((.058*s,.115,0),(.069*s,.115,0),.041,steel,20)
+  edge((.055*s,.115,0),(.058*s,.115,0),.041,trim,20)
+  edge((.073*s,.115,0),(.076*s,.115,0),.031,steel,20)
+  edge((.076*s,.115,0),(.077*s,.115,0),.022,carbon,20)
+  edge((.077*s,.115,0),(.078*s,.115,0),.007,metal,6)
  finish('Power')
 for j in range(4):
  for cabin in (False,True):
-  B.ops.wm.read_factory_settings(use_empty=True);reset();B.context.preferences.filepaths.save_version=0
+  if not cabin and "--cabins-only" in sys.argv:continue
+  B.ops.object.select_all(action='SELECT');B.ops.object.delete();B.ops.outliner.orphans_purge(do_recursive=True);reset();B.context.preferences.filepaths.save_version=0
   paint=material("Enamel",['0967e3','ec2030','ffb414','00c0ac'][j],.26,.25)
   trim=material("Flash",['25e6ff','ff9c16','ffda52','afff51'][j],.19,.27,.17)
   white=material("Ceramic","edf3fc",.22,.28)
@@ -350,10 +314,12 @@ for j in range(4):
   signal=material("Signal",['68edff','ff9563','ffc356','5effdb'][j],0,.28,2.1)
   glass=material("Visor",['153664','391737','343652','102b45'][j],.67,.105)
   if cabin:
+   leather=material("Leather","303c46",0,.67)
+   tread=material("Tread","4c5964",.55,.52)
    cockpit()
    B.data.objects['Grip'].location=(.345 if j==1 else .09,.323,-.535)
    B.data.objects['Power'].location=(-.375,.28,-.403)
   else:plane()
   path=out+'/'+('Cabin' if cabin else 'Jet')+str(j)
   B.ops.wm.save_as_mainfile(filepath=path+'.blend',compress=True)
-  B.ops.export_scene.gltf(filepath=path+'.glb',export_format='GLB',export_yup=True)
+  B.ops.export_scene.gltf(filepath=path+'.glb',export_format='GLB',export_yup=True,export_vertex_color="ACTIVE")

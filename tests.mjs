@@ -98,7 +98,20 @@ for (let j = 0; j < 4; j++) {
     const nodes = gltf.nodes.map((n) => n.name)
     assert.ok(nodes.includes(prefix + j))
     if (prefix === 'Cabin') {
-      assert.ok(nodes.includes('Grip') && nodes.includes('Power'))
+      for (const [name, pivot] of [
+        ['Grip', [j === 1 ? 0.345 : 0.09, -0.535, -0.323]],
+        ['Power', [-0.375, -0.403, -0.28]],
+      ]) {
+        const actual = gltf.nodes.find((node) => node.name === name).translation
+        assert.ok(pivot.every((v, i) => Math.abs(v - actual[i]) < 1e-6))
+      }
+      for (const mesh of gltf.meshes) {
+        for (const { attributes } of mesh.primitives) {
+          for (const channel of ['TEXCOORD_0', 'COLOR_0']) {
+            assert.equal(gltf.accessors[attributes[channel]].count, gltf.accessors[attributes.POSITION].count)
+          }
+        }
+      }
     } else {
       const mx = Math.max(...gltf.meshes[0].primitives.map((p) => gltf.accessors[p.attributes.POSITION].max[0]))
       assert.ok(Math.abs(mx - tip[0]) < 0.25)
