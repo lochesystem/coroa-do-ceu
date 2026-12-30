@@ -1,9 +1,15 @@
 # Coroa do Céu • Twin Tails
-### Alfa 0.7.0
+### Alfa 0.7.1
 
-[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.7.0) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
+[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.7.1) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
 
 Dispute uma única coroa na Baía da Coroa. Decole, atravesse o marcador dourado e sobreviva por cinco minutos. O piloto que acertar o tiro fatal fica com a coroa. O tempo reinicia a cada transferência, exceto quando a sala escolhe **Tempo herdado**. Em caso de colisão fatal a coroa fica livre. Quem cai vê a cena por fora e volta à garagem em cinco segundos.
+
+## Rasantes e armamento • 0.7.1
+
+No treino livre, voe baixo sobre o mar. A espuma e as gotas crescem com a velocidade e a proximidade das ondas. Use a câmera externa para ver o rastro nas curvas. A pressão começa acima de 306 km/h e desaparece a 57 m da superfície. O míssil Lança tem propulsão e rastro próprios. As rajadas usam traçantes, clarão na boca da arma e faíscas no alvo. A atualização é visual e mantém a simulação do servidor.
+
+Para testar, execute `node tests.mjs` e `node effects-test.mjs`. Para reconstruir o modelo na raiz do projeto, use `blender -b -P tools/missile.py`.
 
 ## Luz, som e controles • 0.7.0
 

@@ -110,7 +110,14 @@ export function world(scene, assets) {
   const sun = new T.DirectionalLight(0xffd89e, 3.2)
   sun.name = 'Sun'
   sun.position.set(320, 230, -890).multiplyScalar(5)
-  Object.assign(sun.shadow.camera, { left: -3220, right: 3220, bottom: -2350, top: 2350, near: 40, far: 10100 })
+  Object.assign(sun.shadow.camera, {
+    left: -3220,
+    right: 3220,
+    bottom: -2350,
+    top: 2350,
+    near: 40,
+    far: 10100,
+  })
   sun.shadow.camera.updateProjectionMatrix()
   sun.shadow.mapSize.set(3072, 3072)
   sun.shadow.bias = -0.00011
@@ -402,8 +409,8 @@ export function world(scene, assets) {
  gl_FragColor=linearToOutputTexel(sRGBTransferEOTF(vec4(.19,.91,1.,(.067+.68*k)*edge+.018+k*(.1+.07*sin(time*5.-uv.y*2.)))));}`,
     }),
   )
-  return (t, eye) => {
-    updateOcean(t, eye, boats)
+  return (t, eye, planes) => {
+    updateOcean(t, eye, boats, planes)
     updateClouds(t, eye)
     dome.material.uniforms.time.value = t
     updateForest(eye)

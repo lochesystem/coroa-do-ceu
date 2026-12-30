@@ -1,3 +1,4 @@
+import { ordnance } from './ordnance.js'
 import { cinema } from './cinema.js'
 import { nozzle, boostBlur } from './propulsion.js'
 import * as T from 'three'
@@ -137,7 +138,7 @@ let model = [],
   wing = [],
   actors = [],
   supply = [],
-  pool = [],
+  drawShots,
   flashes = [],
   ribbons = [],
   lastNet = 0,
@@ -223,7 +224,10 @@ for (let i = 0; i < 8; i++) {
     let geom = new T.BufferGeometry(),
       arr = new Float32Array(3 * 30)
     geom.setAttribute('position', new T.BufferAttribute(arr, 3))
-    let line = new T.Line(geom, new T.LineBasicMaterial({ color: 0xffffff, opacity: 0.66, transparent: true }))
+    let line = new T.Line(
+      geom,
+      new T.LineBasicMaterial({ color: 0xffffff, opacity: 0.66, transparent: true }),
+    )
     line.frustumCulled = false
     scene.add(line)
     ribbons.push({ arr, line })
@@ -378,14 +382,16 @@ function effects(dt, eye) {
 }
 const loader = new GLTFLoader()
 async function boot() {
-  const [assets, all] = await Promise.all([
+  const [assets, all, missile] = await Promise.all([
     loadBay(loader),
     Promise.all(
       ['Jet', 'Cabin'].flatMap((n) =>
         [0, 1, 2, 3].map(async (j) => (await loader.loadAsync('assets/' + n + j + '.glb?v=030')).scene),
       ),
     ),
+    loader.loadAsync('assets/Lanca.glb?v=071'),
   ])
+  drawShots = ordnance(scene, missile.scene, bloom)
   sky = world(scene, assets)
   drawView = cinema(R, scene, cam)
   door = assets.Door
@@ -420,7 +426,8 @@ async function boot() {
         index = []
       for (let k = 0; k < geo.index.count; k += 3) {
         let ids = [0, 1, 2].map((n) => geo.index.getX(k + n))
-        if (ids.some((n) => Math.abs(v.getX(n)) > 1.35) || ids.every((n) => v.getZ(n) > 1.6)) index.push(...ids)
+        if (ids.some((n) => Math.abs(v.getX(n)) > 1.35) || ids.every((n) => v.getZ(n) > 1.6))
+          index.push(...ids)
       }
       geo.setIndex(index)
       m.geometry = geo
@@ -524,7 +531,8 @@ function join(id, session) {
       ? 'ws://' + location.hostname + ':8080'
       : 'wss://coroa-do-ceu.onrender.com',
   ))
-  sock.onopen = () => sock.send(JSON.stringify({ code: id, session, j: pref.j, bots, shared, name: pilotName }))
+  sock.onopen = () =>
+    sock.send(JSON.stringify({ code: id, session, j: pref.j, bots, shared, name: pilotName }))
   sock.onclose = () => {
     if (sock !== ws) return
     if (room?.live && s && s.win < 0) {
@@ -733,7 +741,7 @@ function menu() {
     })
     if (!vr) {
       rect(r - 177, 35, 177, 35, '#071c2ddd')
-      txt('ALFA     /     0.7.0', r - 88, 53, 16, white, 'center')
+      txt('ALFA     /     0.7.1', r - 88, 53, 16, white, 'center')
     }
     return
   }
@@ -811,7 +819,8 @@ function menu() {
         .catch(() => show(room.code)),
     )
     info(
-      (room.shared ? 'Tempo herdado' : '5 min seguidos') + (room.bots ? '  •  Com bots' : '  •  Só jogadores'),
+      (room.shared ? 'Tempo herdado' : '5 min seguidos') +
+        (room.bots ? '  •  Com bots' : '  •  Só jogadores'),
       0,
       cyan,
     )
@@ -1127,7 +1136,8 @@ function vrInput(c, dt) {
         c.fire = btns[0]
         if (h.hold) {
           let delta = v.sub(h.start),
-            curve = (x) => (Math.abs(x) < 0.04 ? 0 : Math.sign(x) * Math.pow((Math.abs(x) - 0.04) / 0.96, 1.24))
+            curve = (x) =>
+              Math.abs(x) < 0.04 ? 0 : Math.sign(x) * Math.pow((Math.abs(x) - 0.04) / 0.96, 1.24)
           let k = 1 - Math.exp(-dt * 30)
           h.roll = (h.roll || 0) * (1 - k) + k * curve(clamp(delta.x * 8 * pref.sens - h.val[0] / 0.46))
           h.pitch = (h.pitch || 0) * (1 - k) + k * curve(clamp(delta.z * 8 * pref.sens + h.val[1] / 0.46))
@@ -1411,7 +1421,16 @@ function drawDash(p) {
       ring(dial, center, 36, tint, 7, 2.4, a)
       line(dial, center, dial + Math.cos(a) * 27, center + Math.sin(a) * 27, white, 4)
       txt(gauges[i], dial + side * (i === 3 ? 77 : 103), center - 26, 21, tint, 'center')
-      txt(Math.round(v), dial + side * (i === 3 ? 76 : 103), center + 18, 48, white, 'center', 900, 'monospace')
+      txt(
+        Math.round(v),
+        dial + side * (i === 3 ? 76 : 103),
+        center + 18,
+        48,
+        white,
+        'center',
+        900,
+        'monospace',
+      )
     } else {
       let pad = i === 3 ? 39 : 8
       if (j === 3) {
@@ -1602,7 +1621,8 @@ function combat(p, inside) {
                   ? 'PROTEÇÃO DE SAÍDA'
                   : ''
   if (alert) txt(alert, X, inside ? 106 : 145, 21, p.protect ? cyan : red, 'center')
-  let it = (p.miss ? 'MÍSSIL  ×1' : 'SEM MÍSSIL') + '     /     ' + (items[p.item]?.toUpperCase() || 'SEM ITEM')
+  let it =
+    (p.miss ? 'MÍSSIL  ×1' : 'SEM MÍSSIL') + '     /     ' + (items[p.item]?.toUpperCase() || 'SEM ITEM')
   if (inside) {
     rect(X - 185, 426, 370, 39, '#061b2ae0')
     txt(it, X, 446, 21, cyan, 'center')
@@ -1634,7 +1654,8 @@ function combat(p, inside) {
   if (s.time < 1) {
     txt(s.time < 0 ? Math.ceil(-s.time) : 'VÁ', X, Y - 90, 62, gold, 'center')
   }
-  if (vr && s.time < 0) txt('Grip para pegar • X ativa o turbo • Y abre o menu', X, Y + 75, 19, white, 'center')
+  if (vr && s.time < 0)
+    txt('Grip para pegar • X ativa o turbo • Y abre o menu', X, Y + 75, 19, white, 'center')
   if (s.training && s.time < 15 && s.time > 1)
     txt(
       s.time < 4
@@ -1732,7 +1753,11 @@ function history(p) {
         if (e.k === me) show('Abate  •  ' + s.planes[e.i].name)
       }
       if (e.t === 'hit') {
-        explode(e, 0.24)
+        // The camera sits at the hit point in the cockpit. Keep sparks outside it.
+        if (!local || (!vr && pref.third)) {
+          explode(e, 0.19)
+          drawShots.impact(e, tm)
+        }
         if (local) {
           fx(95, 25, 0.3, 0.24, 'square')
           hot = tm + 0.13
@@ -1843,16 +1868,6 @@ function renderActors(data, t, hide) {
       line.visible = a.root.visible && p.speed > 115 && (Math.abs(p.bank) > 0.24 || burning)
     }
   }
-  for (let i = 0; i < Math.max(data.shots.length, pool.length); i++) {
-    let m = data.shots[i],
-      o = (pool[i] ??= mesh(scene, box, lit(0xffdf58)))
-    o.visible = !!m
-    if (!m) continue
-    o.position.copy(m)
-    o.scale.set(m.m ? 0.95 : 0.24, m.m ? 0.95 : 0.24, m.m ? 17 : 9)
-    o.material.color.set(m.m ? 0xff7432 : 0xffe271)
-    o.quaternion.setFromUnitVectors(axis, m.v)
-  }
 }
 function frame() {
   const dt = Math.min(0.12, clock.getDelta())
@@ -1960,8 +1975,8 @@ function frame() {
     glass.tex.needsUpdate = true
   }
   let showWorld = !!active && !replay?.skip
+  const data = showWorld ? (rep ? playback() : s) : null
   if (showWorld) {
-    let data = rep ? playback() : s
     renderActors(data, tm, inside || occluded)
     if (rep && !vr) {
       rig.position.copy(replayCam.position)
@@ -1969,7 +1984,6 @@ function frame() {
     }
   } else {
     for (let a of actors) a.root.visible = false
-    for (let a of pool) a.visible = false
     for (let a of ribbons) a.line.visible = false
   }
   emblem.visible = !!showWorld && !rep && (s.king !== me || !inside)
@@ -1991,7 +2005,9 @@ function frame() {
       a.position.y += Math.sin(tm * 2 + i) * 3
     }
   })
-  sky(tm, rig.position)
+  const eye = rep ? replayCam.position : cam.getWorldPosition(new V())
+  sky(tm, rig.position, data ? data.planes : null)
+  drawShots(data, eye, tm, inside, me)
   effects(dt, rep ? replayCam.position : rig.position)
   audio(playing ? p : null, s, c, pref.volume, pref.effects, pref.engines)
   monitor.visible = false

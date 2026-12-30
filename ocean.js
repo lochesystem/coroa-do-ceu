@@ -1,3 +1,4 @@
+import { wakes } from './wake.js'
 import * as T from 'three'
 import { heights, stride, spacing, ships, rand, tau, clamp } from './sim.js'
 
@@ -102,6 +103,10 @@ function detailMap() {
   return tex
 }
 const vertexShader = `
+#ifdef WAKE
+attribute vec2 spray;
+varying vec2 jet;
+#endif
 uniform float time;
 uniform vec2 centre;
 varying vec3 worldPos,normalSea;
@@ -116,11 +121,19 @@ void wave(vec2 dir,float k,float a,float s,float speed,vec2 p,inout vec3 v,inout
  dx+=slope*dir.x;dz+=slope*dir.y;
 }
 void main(){
+ #ifdef WAKE
+ vec2 p=position.xy;
+ jet=spray;
+ #else
  vec2 p=position.xy+centre;
+ #endif
  vec3 v=vec3(p.x,0.,p.y),dx=vec3(1.,0.,0.),dz=vec3(0.,0.,1.);
  ${swell.map(({ x, z, k, h, s, w }) => 'wave(vec2(' + x + ',' + z + '),' + [k, h, s, w].join(',') + ',p,v,dx,dz);').join('\n')}
- float fade=1.-smoothstep(320.,970.,length(position.xy));
+ float fade=1.-smoothstep(320.,970.,length(p-centre));
  worldPos=mix(vec3(p.x,0.,p.y),v,fade);
+ #ifdef WAKE
+ worldPos.y+=position.z;
+ #endif
  normalSea=mix(vec3(0.,1.,0.),cross(dz,dx),fade);
  compression=fade*(1.-(dx.x*dz.z-dx.z*dz.x));
  gl_Position=projectionMatrix*viewMatrix*vec4(worldPos,1.);
@@ -220,7 +233,9 @@ export function ocean(scene) {
   )
   surface.frustumCulled = false
   scene.add(surface)
-  return (t, eye, boats) => {
+  const wake = wakes(scene, uniforms, vertexShader)
+  return (t, eye, boats, planes) => {
+    if (planes !== undefined) wake(planes, t, level)
     uniforms.time.value = t
     uniforms.centre.value.set(eye.x, eye.z)
     boats.forEach((b, i) => {
