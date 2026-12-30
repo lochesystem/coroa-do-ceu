@@ -1,3 +1,4 @@
+import { flightLink } from './network.js'
 import { pursuit } from './pursuit.js'
 import { fleetAt } from './patrol.js'
 import { ordnance } from './ordnance.js'
@@ -30,7 +31,6 @@ import {
   tau,
   ground,
   spawn,
-  move,
 } from './sim.js'
 import { init, audio, fx } from './audio.js'
 const pilotAssist = pursuit()
@@ -151,7 +151,7 @@ let model = [],
   drawShots,
   flashes = [],
   ribbons = [],
-  lastNet = 0,
+  link = flightLink(),
   offset = 0
 const on = (p) => p === page,
   player = () => s?.planes[me],
@@ -489,6 +489,7 @@ function nav(p) {
   if (p !== 'fly') document.exitPointerLock?.()
 }
 function leave() {
+  link.reset()
   if (ws) {
     ws.onclose = null
     ws.close()
@@ -580,17 +581,9 @@ function join(id, session) {
     if (m.s) {
       let old = s
       s = m.s
-      lastNet = performance.now()
+      if (!fly()) link.reset()
+      link.receive(s, old, me, performance.now() / 1000)
       if (!old || on('room')) launch(true)
-      else if (!player().dead && !old.planes[me].dead && s.time > 0 && old.time > 0) {
-        let a = old.planes[me],
-          p = player()
-        if (dist(a, p) < 95) {
-          if (p.q && a.q) orient(p, rot(p).slerp(rot(a), 0.64))
-          for (let k of ['x', 'y', 'z'])
-            if (Math.abs(a[k] - p[k]) < 3 || k.length === 1) p[k] += (a[k] - p[k]) * 0.64
-        }
-      }
     }
   }
 }
@@ -760,7 +753,7 @@ function menu() {
     })
     if (!vr) {
       rect(r - 177, 35, 177, 35, '#071c2ddd')
-      txt('ALFA     /     0.8.0', r - 88, 53, 16, white, 'center')
+      txt('ALFA     /     0.8.1', r - 88, 53, 16, white, 'center')
     }
     return
   }
@@ -1997,16 +1990,13 @@ function frame() {
         acc -= 1 / 60
       }
     } else {
-      if (tm >= nextSend) {
-        send({ c })
+      const now = performance.now() / 1000
+      if (tm >= nextSend && ws.readyState === 1 && ws.bufferedAmount < 4096) {
+        send({ c, stamp: now })
+        link.record(c, now)
         nextSend = tm + 0.03
       }
-      if (s.time >= 0 && performance.now() - lastNet < 125) {
-        if (!p.dead) move(p, c, dt)
-        for (let a of s.planes)
-          if (a !== p && !a.dead && !a.out) Object.assign(a, vec(a).addScaledVector(dir(a), a.speed * dt))
-        for (let o of s.shots) Object.assign(o, vec(o).addScaledVector(o.v, dt * (o.m ? 430 : 900)))
-      }
+      link.frame(s, c, now, dt)
     }
     if (p.lock >= 1 && !readyTone) {
       fx(920, 1530, 0.13, 0.2)
@@ -2025,10 +2015,7 @@ function frame() {
     cal = on('calibrate'),
     rep = active && replay && !replay.skip,
     inside = cal || (active && (vr || !pref.third) && !rep)
-  // Use server time with at most one snapshot of extrapolation between packets.
-  const shipTime = active
-    ? s.time + (ws && playing ? clamp((performance.now() - lastNet) / 1000, 0, 0.05) : 0)
-    : tm
+  const shipTime = active ? (ws && playing ? (link.time ?? s.time) : s.time) : tm
   const traffic = active && !s.patrol ? ships : fleetAt(shipTime)
   let here = active ? p : { ...pilot(0, pref.j, 'Teste'), gas: 0 }
   showcase.visible = !active && !cal

@@ -1,9 +1,15 @@
 # Coroa do Céu • Twin Tails
-### Alfa 0.8.0
+### Alfa 0.8.1
 
-[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.8.0) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
+[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.8.1) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
 
 Dispute uma única coroa na Baía da Coroa. Decole, atravesse o marcador dourado e sobreviva por cinco minutos. O piloto que acertar o tiro fatal fica com a coroa. O tempo reinicia a cada transferência, exceto quando a sala escolhe **Tempo herdado**. Em caso de colisão fatal a coroa fica livre. Quem cai vê a cena por fora e volta à garagem em cinco segundos.
+
+## Suavização do multiplayer • 0.8.1
+
+O servidor prepara uma atualização por sala e confirma o instante do último comando processado. O cliente usa network.js para reaplicar movimentos pendentes e corrigir posição e rotação gradualmente. A previsão para após 250 ms sem pacotes. Colisões, tiros, coletas e resultados continuam sob controle do servidor. A primeira conexão pode demorar enquanto o serviço do Render inicia.
+
+Execute `node network-test.mjs` para comparar as correções por quadro com a versão 0.8.0 em voo reto a 200 m/s. O teste simula atrasos variáveis nos dois sentidos a 60, 72 e 90 Hz. Mede regularidade de movimento, sem medir FPS ou latência real do headset.
 
 ## Perseguição e armamento • 0.8.0
 

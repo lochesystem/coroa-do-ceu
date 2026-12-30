@@ -2,12 +2,12 @@ import { createServer } from 'node:http'
 import { WebSocketServer } from 'ws'
 import { randomBytes } from 'node:crypto'
 import { create, pilot, step, drop, clamp, names } from './sim.js'
-const http = createServer((req, res) => res.end('Coroa do Céu • 0.8.0 • online'))
+const http = createServer((req, res) => res.end('Coroa do Céu • 0.8.1 • online'))
 const rooms = new Map(),
   wss = new WebSocketServer({ server: http, maxPayload: 2048 }),
+  encode = (v) => JSON.stringify(v, (k, v) => (typeof v === 'number' ? Math.round(v * 10000) / 10000 : v)),
   send = (w, v) => {
-    if (w.readyState === 1 && w.bufferedAmount < 150000)
-      w.send(JSON.stringify(v, (k, v) => (typeof v === 'number' ? Math.round(v * 10000) / 10000 : v)))
+    if (w.readyState === 1 && w.bufferedAmount < 150000) w.send(encode(v))
   }
 function info(r) {
   for (let w of r.clients)
@@ -87,6 +87,10 @@ wss.on('connection', (w) => {
         for (let k of ['aim', 'use', 'swap', 'cancel', 'fire', 'turbo', 'soft', 'manual']) c[k] = !!m.c[k]
         if (Number.isInteger(m.c.follow) && m.c.follow >= 0 && m.c.follow < 8) c.follow = m.c.follow
         c.free = m.c.free !== false
+        if (Number.isFinite(m.stamp) && m.stamp >= 0 && m.stamp < 1e9) {
+          c.stamp = m.stamp
+          c.start = r.s.time
+        }
         r.cmd[w.i] = c
         w.at = Date.now()
       }
@@ -124,10 +128,18 @@ setInterval(() => {
       if (r.live) {
         for (let w of r.clients) if (Date.now() - w.at > 800) r.cmd[w.i] = { gas: 0.7, cancel: true }
         step(r.s, r.cmd)
-        if (tick % 3 === 0) {
+        if (tick % 3 === 0) r.pending = true
+        if (r.pending && t >= now && r.clients.size) {
+          r.pending = false
           let s = r.s,
             events = s.events.filter((e) => e.time > s.time - 0.4)
-          for (let w of r.clients) send(w, { s: { ...s, events } })
+          // One encoding per room, even after several simulation steps in a busy tick.
+          for (const p of s.planes) {
+            const c = r.cmd[p.i]
+            p.ack = c?.stamp == null ? undefined : c.stamp + s.time - c.start
+          }
+          const packet = encode({ s: { ...s, events } })
+          for (const w of r.clients) if (w.readyState === 1 && w.bufferedAmount < 32768) w.send(packet)
         }
       }
   }
