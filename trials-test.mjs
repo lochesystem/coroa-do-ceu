@@ -19,11 +19,14 @@ for (const course of courses) {
     const a = vec(g).addScaledVector(g.normal, -3),
       b = vec(g).addScaledVector(g.normal, 3)
     assert.ok(crossing(g, a, b).distance < 0.001)
+    assert.equal(g.radius, 104 - 4 * course.i)
     const offset = g.normal
       .clone()
       .cross(vec({ x: 0, y: 1, z: 0 }))
       .normalize()
-      .multiplyScalar(g.radius + 1)
+      .multiplyScalar(g.radius - 1)
+    assert.ok(crossing(g, a.clone().add(offset), b.clone().add(offset)))
+    offset.setLength(g.radius + 1)
     assert.equal(crossing(g, a.add(offset), b.add(offset)), null)
     prev = g
   }

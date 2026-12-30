@@ -1048,7 +1048,7 @@ function menu() {
     })
     if (!vr) {
       rect(r - 177, 35, 177, 35, '#071c2ddd')
-      txt('ALFA     /     0.11.1', r - 88, 53, 16, white, 'center')
+      txt('ALFA     /     0.11.2', r - 88, 53, 16, white, 'center')
     }
     return
   }

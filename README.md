@@ -1,9 +1,13 @@
 # Coroa do Céu • Twin Tails
-### Alfa 0.11.1
+### Alfa 0.11.2
 
-[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.11.1) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
+[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.11.2) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
 
 Dispute uma única coroa na Baía da Coroa. Decole, atravesse o marcador dourado e sobreviva por cinco minutos. O piloto que acertar o tiro fatal fica com a coroa. O tempo reinicia a cada transferência, exceto quando a sala escolhe **Tempo herdado**. Em caso de colisão fatal a coroa fica livre. Quem cai vê a cena por fora e volta à garagem em cinco segundos.
+
+## Circuito de aros • 0.11.2
+
+[Antes e depois](docs/aros-0112.jpg). O diâmetro de passagem diminuiu um terço nas dez fases. Começa com 208 m e diminui 8 m por fase até 136 m. A abertura visível e a área de pontuação usam o mesmo raio. Os trajetos, tempos de classificação e recordes anteriores foram preservados.
 
 ## Manche lateral • 0.11.1
 

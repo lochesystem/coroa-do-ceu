@@ -146,7 +146,7 @@ export const courses = paths.map(([name, ...points], i) => {
     count = Math.round(length / (740 - i * 13))
   const gates = Array.from({ length: count }, (_, k) => {
     const t = (k + 1) / count
-    return Object.assign(curve.getPointAt(t), { normal: curve.getTangentAt(t), radius: 156 - i * 6 })
+    return Object.assign(curve.getPointAt(t), { normal: curve.getTangentAt(t), radius: 104 - i * 4 })
   })
   const targets = [
     Math.ceil(2.3 + length / (191 + 4 * i)),
