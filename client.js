@@ -1,7 +1,8 @@
 import { finishFleet } from './finishes.js'
 import { arenaNames, arenaId } from './arenas.js'
 import { ringCourse } from './rings.js'
-import { courses, clockText, beginTrial, raceStep } from './trials.js'
+import { recorder, readGhost, saveGhost, ghostView } from './ghost.js'
+import { circuit, clockText, beginTrial, raceStep } from './trials.js'
 import { flightLink } from './network.js'
 import { pursuit } from './pursuit.js'
 import { fleetAt } from './patrol.js'
@@ -64,6 +65,7 @@ let pref = {
   j: 0,
   volume: 0.6,
   engines: 0.3,
+  ghost: true,
   ultra: false,
   cinema: !mobile && !/OculusBrowser|Quest|Android/i.test(navigator.userAgent),
   effects: 0.8,
@@ -568,10 +570,14 @@ function leave() {
 }
 function launch(online = false, training = false, course = null) {
   if (!online) {
-    s = create(shared, training || course != null, course == null, course == null ? pref.arena : 0)
+    s = create(shared, training || course != null, course == null, course == null ? pref.arena : raceArena)
     me = 0
     s.planes[0] = pilot(0, pref.j, pilotName || 'Você')
-    if (course != null) beginTrial(s, course)
+    if (course != null) {
+      beginTrial(s, course)
+      recording = recorder(s.trial.course, pref.j)
+      opponent = pref.ghost ? readGhost(s.trial.course) : null
+    }
     if (training) {
       s.planes[0].miss = 1
       s.planes[0].item = 1
@@ -758,7 +764,25 @@ function activate(i) {
   }
 }
 const drawRings = ringCourse(scene)
-const records = (pref.runs ??= {})
+const drawGhost = ghostView(scene)
+let recording,
+  opponent,
+  previewGhost,
+  previewKey = -1
+let raceArena = 0,
+  courses = circuit(0)
+function raceRecords() {
+  if (!raceArena) return (pref.runs ??= {})
+  return ((pref.extraRuns ??= {})[raceArena] ??= {})
+}
+let records = raceRecords()
+function chooseCircuit(id) {
+  raceArena = id
+  courses = circuit(id)
+  records = raceRecords()
+  chosen = Math.min(9, courses.filter((c) => records[c.i]?.stars).length)
+  focus = -1
+}
 const levelNo = (i) => String(i + 1).padStart(2, '0')
 const totalStars = () => courses.reduce((n, c) => n + (records[c.i]?.stars || 0), 0)
 let chosen = 0
@@ -769,7 +793,8 @@ function startRace(i) {
 }
 function races(i) {
   leave()
-  chosen = i ?? Math.min(9, courses.filter((c) => records[c.i]?.stars).length)
+  if (i == null) chooseCircuit(pref.arena)
+  else chosen = i
   nav('trials')
 }
 function finishRace(r) {
@@ -783,6 +808,10 @@ function finishRace(r) {
       points: Math.max(best?.points || 0, r.points),
     }
     save()
+    if (r.time < (readGhost(r.course)?.time ?? Infinity)) {
+      r.saved = saveGhost(r.course, recording.finish(r.time))
+      previewKey = -1
+    }
   }
   fx(r.stars ? 650 : 380, r.stars ? 1400 : 115, 0.5, 0.26)
   nav('finish')
@@ -807,7 +836,26 @@ function courseMenu() {
     best = records[chosen]
   const left = 56,
     side = W - 480
-  txt('COROA DO CÉU     /     CONTRARRELÓGIO', left, 51, 17, cyan)
+  if (previewKey !== c.key) {
+    previewKey = c.key
+    previewGhost = readGhost(c)
+  }
+  txt('CONTRARRELÓGIO     /     ' + arenaNames[raceArena].toUpperCase(), left, 51, 17, cyan)
+  if (!result)
+    btn(
+      'Trocar arena   •   ' + arenaNames[raceArena],
+      side - 39,
+      85,
+      463,
+      56,
+      () => {
+        chooseCircuit((raceArena + 1) % 3)
+        pref.arena = raceArena
+        save()
+      },
+      false,
+      true,
+    )
   txt(result ? r.done : 'Circuito de aros', left, 110, 49, white, 'left', 'italic 900')
   txt(totalStars() + ' / 30', W - 96, 65, 28, gold, 'right')
   txt('★', W - 69, 65, 31, gold, 'center')
@@ -911,9 +959,28 @@ function courseMenu() {
     gold,
   )
   line(side + 22, 469, side + 400, 469, '#28536a')
-  txt('Siga os aros dourados até o verde.', side + 22, 496, 19)
-  txt('100 pts por aro  •  150 pelo centro', side + 22, 527, 18, cyan)
-  txt('Bônus de 10 pts por segundo restante', side + 22, 553, 17, muted)
+  const description =
+    r?.saved === 'session'
+      ? 'Salvo só nesta sessão'
+      : previewGhost
+        ? jets[previewGhost.j] + '   /   ' + clockText(previewGhost.time)
+        : 'Conclua para gravar seu primeiro voo'
+  btn(
+    'Fantasma   •   ' + (pref.ghost ? 'Ligado' : 'Desligado'),
+    side + 20,
+    480,
+    384,
+    50,
+    () => {
+      pref.ghost = !pref.ghost
+      save()
+    },
+    pref.ghost,
+    true,
+  )
+  txt(description, side + 212, 554, 18, cyan, 'center')
+  if (!result)
+    txt('100 pts por aro   •   150 pelo centro   •   +10 por segundo restante', left, 145, 16, muted)
 }
 function raceHUD(p, inside) {
   const r = s.trial,
@@ -970,7 +1037,16 @@ function raceHUD(p, inside) {
       'center',
     )
   }
-  if (s.time - r.last < 0.85) txt(r.bonus === 150 ? 'CENTRO   +150' : '+100', X, 121, 23, cyan, 'center')
+  if (s.time - r.last < 0.85) txt(r.bonus === 150 ? 'CENTRO   +150' : '+100', X, 133, 23, cyan, 'center')
+  if (opponent && s.time >= 1) {
+    const d = r.delta
+    const label =
+      d == null
+        ? 'FANTASMA   ' + clockText(opponent.time)
+        : 'FANTASMA   ' + (d > 0 ? '+' : '−') + Math.abs(d).toFixed(2).replace('.', ',') + ' s'
+    rect(X - 132, 88, 264, 28, '#021523cc')
+    txt(label, X, 102, 17, d > 0 ? gold : cyan, 'center')
+  }
   const y = inside ? 478 : pref.third ? H - 52 : 165
   rect(X - 147, y - 17, 294, 34, '#031727df')
   txt(Math.round(p.speed * 3.6) + ' km/h', X - 133, y, 17, white)
@@ -1048,7 +1124,7 @@ function menu() {
     })
     if (!vr) {
       rect(r - 177, 35, 177, 35, '#071c2ddd')
-      txt('ALFA     /     0.11.2', r - 88, 53, 16, white, 'center')
+      txt('ALFA     /     0.12.0', r - 88, 53, 16, white, 'center')
     }
     return
   }
@@ -2332,7 +2408,9 @@ function frame() {
         if (s.trial) {
           const i = s.trial.index
           raceStep(s, c)
+          recording.sample(s)
           if (s.trial.index !== i) {
+            if (opponent) s.trial.delta = s.trial.split - opponent.splits[i]
             fx(680, s.trial.bonus === 150 ? 1450 : 950, 0.16, 0.17)
             if (vr) for (const h of hands) pulse(h)
           }
@@ -2378,7 +2456,7 @@ function frame() {
       : on('room')
         ? arenaId(room.arena)
         : on('trials') || on('finish')
-          ? 0
+          ? raceArena
           : pref.arena
   const traffic = arena ? [] : active && !s.patrol ? ships : fleetAt(shipTime)
   let here = active ? p : { ...pilot(0, pref.j, 'Teste'), gas: 0 }
@@ -2463,6 +2541,7 @@ function frame() {
     for (let a of ribbons) a.line.visible = false
   }
   drawRings(showWorld && s.trial, tm)
+  drawGhost(showWorld && s.trial && !rep && !p.dead ? opponent : null, shipTime, p, model)
   emblem.visible = !!showWorld && !s.trial && !rep && (s.king !== me || !inside)
   beam.visible = !!showWorld && !s.trial && !rep && s.king < 0
   if (emblem.visible) {
