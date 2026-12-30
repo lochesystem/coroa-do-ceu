@@ -9,6 +9,119 @@
     <meta name="theme-color" content="#071725" />
     <title>Coroa do Céu • Twin Tails</title>
     <style>
+      #studio {
+        position: fixed;
+        inset: 0;
+        z-index: 5;
+        background: #041525e8;
+        overflow: auto;
+        touch-action: pan-y;
+      }
+      #studio * {
+        touch-action: manipulation;
+      }
+      #studio [hidden] {
+        display: none;
+      }
+      #editor {
+        margin: clamp(6px, 5vh, 48px) auto;
+        width: min(94vw, 680px);
+        background: #0b273c;
+        padding: clamp(12px, 3vh, 26px);
+        border-top: 3px solid #69eaff;
+      }
+      #studio b,
+      #elapsed {
+        color: #79ecff;
+        font-size: 13px;
+        letter-spacing: 1px;
+      }
+      #studio h2 {
+        font-style: italic;
+        font-size: clamp(18px, 4vh, 28px);
+        margin: 10px 0 14px;
+      }
+      #studio p {
+        color: #c1dce9;
+        font-size: 14px;
+        line-height: 1.4;
+        margin: 12px 0;
+      }
+      #studio .controls,
+      #recordBar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        justify-content: space-between;
+      }
+      #studio :is(button, a) {
+        text-align: center;
+        background: #163d58;
+        color: white;
+        border: 1px solid #336581;
+        cursor: pointer;
+        text-decoration: none;
+        padding: 11px 14px;
+        font: bold 15px system-ui;
+        border-radius: 5px;
+      }
+      #angles button,
+      #editor .controls:last-child > * {
+        flex: 1;
+      }
+      #studio button[aria-pressed='true'] {
+        color: #87f6ff;
+        border-color: #68efff;
+        background: #13516b;
+      }
+      #studio button.hot {
+        background: #ffca47;
+        color: #071a2a;
+        border-color: transparent;
+      }
+      #movie {
+        display: block;
+        max-height: 42vh;
+        width: 100%;
+        background: black;
+        margin: 0 auto 12px;
+      }
+      #studio.busy {
+        background: transparent;
+      }
+      #recordBar {
+        position: absolute;
+        left: 50%;
+        transform: translateX(-50%);
+        bottom: 8px;
+        padding: 5px 8px 5px 16px;
+        white-space: nowrap;
+        background: #051928ee;
+      }
+      body.rendering canvas {
+        width: min(100vw, 177.7778vh);
+        height: min(100vh, 56.25vw);
+        margin: auto;
+      }
+      @media (max-height: 500px) {
+        #editor {
+          margin: 4px auto;
+          padding: 8px 14px;
+        }
+        #studio h2 {
+          margin: 3px 0 6px;
+        }
+        #movie {
+          max-height: 32vh;
+          margin-bottom: 5px;
+        }
+        #studio p {
+          margin: 5px 0;
+        }
+        #studio :is(button, a) {
+          padding: 8px 10px;
+        }
+      }
       * {
         margin: 0;
         box-sizing: border-box;
@@ -64,6 +177,24 @@
     </style>
   </head>
   <body>
+    <section id="studio" hidden aria-label="Replay do circuito">
+      <div id="editor">
+        <div class="controls"><b>COROA DO CÉU　 /　 REPLAY</b><button id="exitClip">Voltar</button></div>
+        <h2 id="clipTitle"></h2>
+        <video id="movie" hidden controls playsinline preload="metadata"></video>
+        <div class="controls" id="angles">
+          <button id="pilotView" aria-pressed="true">Visão do piloto</button>
+          <button id="chaseView" aria-pressed="false">3ª pessoa</button>
+        </div>
+        <p id="clipInfo" role="status"></p>
+        <div class="controls">
+          <button id="encode" class="hot">Gerar vídeo</button>
+          <a id="downloadClip" hidden>Baixar</a>
+          <button id="shareClip" class="hot" hidden>Compartilhar</button>
+        </div>
+      </div>
+      <div id="recordBar" hidden><span id="elapsed"></span><button id="abortClip">Cancelar</button></div>
+    </section>
     <canvas id="view"></canvas><canvas id="hud"></canvas>
     <div id="boot">TWIN TAILS<strong>COROA DO CÉU</strong><span id="msg">Preparando o hangar…</span></div>
     <div id="rotate"><strong>Gire o celular</strong>Jogue na horizontal</div>
@@ -74,6 +205,6 @@
           : m + ' • ' + l
       }
     </script>
-    <script defer src="flight.js?v=0120"></script>
+    <script defer src="flight.js?v=0130"></script>
   </body>
 </html>

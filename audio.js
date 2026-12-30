@@ -1,6 +1,7 @@
 let boosting = false
 let ac,
   music,
+  mix,
   bus,
   engineBus,
   motor,
@@ -17,9 +18,11 @@ export function init() {
   }
   ac = new AudioContext()
   ac.resume()
+  mix = ac.createGain()
+  mix.connect(ac.destination)
   bus = ac.createGain()
   bus.gain.value = 0.52
-  bus.connect(ac.destination)
+  bus.connect(mix)
   let buf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate),
     a = buf.getChannelData(0)
   for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1
@@ -33,7 +36,7 @@ export function init() {
   mg.gain.value = 0
   engineBus = ac.createGain()
   engineBus.gain.value = 0
-  engineBus.connect(ac.destination)
+  engineBus.connect(mix)
   mg.connect(engineBus)
   motor = ac.createOscillator()
   motor.type = 'triangle'
@@ -110,7 +113,7 @@ export function audio(p, s, c, volume, effects, engines = 0.3) {
     o.loop = true
     o.loopStart = [0, 15, 45][k]
     o.loopEnd = [15, 45, 59.97][k]
-    o.connect(g).connect(ac.destination)
+    o.connect(g).connect(mix)
     g.gain.value = 0
     o.start(t, o.loopStart)
     music = { o, g }
@@ -118,3 +121,18 @@ export function audio(p, s, c, volume, effects, engines = 0.3) {
   }
   music.g.gain.setTargetAtTime(volume * (p ? 0.21 : 0.32), t, 0.3)
 }
+
+// Only the game mix goes to the video. No microphone or screen permissions.
+export function captureMix() {
+  init()
+  const output = ac.createMediaStreamDestination()
+  mix.connect(output)
+  return {
+    track: output.stream.getAudioTracks()[0],
+    close() {
+      mix.disconnect(output)
+      output.stream.getTracks().forEach((t) => t.stop())
+    },
+  }
+}
+export const soundtrack = () => track

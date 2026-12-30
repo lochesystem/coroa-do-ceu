@@ -1,9 +1,17 @@
 # Coroa do Céu • Twin Tails
-### Alfa 0.12.0
+### Alfa 0.13.0
 
-[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.12.0) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
+[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.13.0) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
 
 Dispute uma única coroa na Baía da Coroa. Decole, atravesse o marcador dourado e sobreviva por cinco minutos. O piloto que acertar o tiro fatal fica com a coroa. O tempo reinicia a cada transferência, exceto quando a sala escolhe **Tempo herdado**. Em caso de colisão fatal a coroa fica livre. Quem cai vê a cena por fora e volta à garagem em cinco segundos.
+
+## Replay compartilhável • 0.13.0
+
+Ao terminar uma das 30 fases, inclusive por impacto ou tempo esgotado, abra **Gravar replay**. No Quest, **Sair do VR e gravar replay** encerra a sessão imersiva e abre os controles no navegador. Escolha a visão do piloto ou a terceira pessoa e toque em **Gerar vídeo**. Voos feitos em VR usam a posição e a orientação registradas do óculos em uma imagem 2D. A câmera externa segue o avião. O replay reconstrói o cenário e o som do jogo, sem gravar o microfone, as mãos ou as notificações.
+
+Mantenha a página visível até aparecer a prévia. Use **Compartilhar** e escolha o WhatsApp no menu do aparelho ou **Baixar** para anexar o arquivo manualmente. Se o aplicativo não aceitar WebM como vídeo, envie como documento. Salve o arquivo antes de trocar a câmera ou sair do editor. A tentativa fica em memória enquanto estiver nos resultados e não substitui o fantasma do melhor tempo.
+
+A exportação usa 1280 × 720 com o perfil gráfico leve. O caminho WebCodecs gera 30 quadros por segundo do voo e sincroniza o áudio separadamente. Prioriza MP4 com H.264 e AAC e aceita WebM com VP8 e Opus. Sem codificação quadro a quadro, o jogo tenta captura em tempo real com MediaRecorder, sujeita ao desempenho do aparelho. Os componentes de montagem de arquivos têm [licenças MIT](LICENSE-muxers.txt).
 
 ## Contrarrelógio com fantasma • 0.12.0
 

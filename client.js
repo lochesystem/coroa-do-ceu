@@ -1,3 +1,5 @@
+import { studio } from './clip.js'
+import { flightTape } from './flight-tape.js'
 import { finishFleet } from './finishes.js'
 import { arenaNames, arenaId } from './arenas.js'
 import { ringCourse } from './rings.js'
@@ -144,8 +146,11 @@ let surge = 0
 function save() {
   localStorage.setItem(storage, JSON.stringify(pref))
 }
+let screening = null,
+  tape,
+  returnToResult
 const saveSize = () => {
-  if (R.xr.isPresenting) return
+  if (R.xr.isPresenting || screening) return
   cam.aspect = innerWidth / innerHeight
   cam.updateProjectionMatrix()
   R.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.28 : 1.65) * pref.scale)
@@ -576,6 +581,7 @@ function launch(online = false, training = false, course = null) {
     if (course != null) {
       beginTrial(s, course)
       recording = recorder(s.trial.course, pref.j)
+      tape = flightTape(s.trial.course)
       opponent = pref.ghost ? readGhost(s.trial.course) : null
     }
     if (training) {
@@ -797,6 +803,53 @@ function races(i) {
   else chosen = i
   nav('trials')
 }
+const clips = studio(
+  (third) => {
+    returnToResult = { s, gas }
+    screening = tape.player(s, tape.splits, opponent)
+    screening.third = third
+    s = screening.state
+    nav('clip')
+    R.setPixelRatio(1)
+    R.setSize(1280, 720, false)
+    canvas.width = 1280
+    canvas.height = 720
+    cam.aspect = 16 / 9
+    cam.fov = third ? 72 : 84
+    cam.updateProjectionMatrix()
+    flashes = []
+    blastT = 9
+    for (const h of hands) h.glove.visible = h.arm.visible = h.laser.visible = false
+    return screening
+  },
+  () => {
+    s = returnToResult.s
+    gas = returnToResult.gas
+    returnToResult = screening = null
+    cam.fov = 72
+    flashes = []
+    blastT = 9
+    saveSize()
+    nav('finish')
+  },
+  pref,
+)
+async function openStudio() {
+  const r = s.trial
+  if (vr) {
+    try {
+      await R.xr.getSession().end()
+    } catch {
+      show('Saia do VR para abrir o replay')
+      return
+    }
+  }
+  clips.show(
+    tape,
+    r.course.name + '  /  ' + clockText(r.time),
+    'Coroa-do-Ceu-' + (raceArena + 1) + '-' + levelNo(chosen),
+  )
+}
 function finishRace(r) {
   const i = r.course.i,
     best = records[i]
@@ -894,6 +947,8 @@ function courseMenu() {
     btn('Voltar', left, 610, 194, 63, leave)
     btn(jets[pref.j] + '   •   Trocar avião', left + 208, 610, 322, 63, () => select(pref.j + 1), false, true)
   } else {
+    if (tape?.available)
+      btn(vr ? 'Sair do VR e gravar replay' : 'Gravar replay', side, 86, 424, 55, openStudio, false, true)
     txt(levelNo(chosen) + '    /    ' + c.name.toUpperCase(), left, 199, 23, cyan)
     rating(left + 42, 296, r.stars, 43)
     txt(clockText(r.time), left, 407, 70, white, 'left', 'italic 900')
@@ -1047,7 +1102,7 @@ function raceHUD(p, inside) {
     rect(X - 132, 88, 264, 28, '#021523cc')
     txt(label, X, 102, 17, d > 0 ? gold : cyan, 'center')
   }
-  const y = inside ? 478 : pref.third ? H - 52 : 165
+  const y = inside ? 478 : (screening?.third ?? pref.third) ? H - 52 : 165
   rect(X - 147, y - 17, 294, 34, '#031727df')
   txt(Math.round(p.speed * 3.6) + ' km/h', X - 133, y, 17, white)
   txt('NITRO', X - 25, y, 15, cyan)
@@ -1124,7 +1179,7 @@ function menu() {
     })
     if (!vr) {
       rect(r - 177, 35, 177, 35, '#071c2ddd')
-      txt('ALFA     /     0.12.0', r - 88, 53, 16, white, 'center')
+      txt('ALFA     /     0.13.0', r - 88, 53, 16, white, 'center')
     }
     return
   }
@@ -1692,6 +1747,13 @@ function toggle() {
   save()
 }
 addEventListener('keydown', (e) => {
+  if (clips.open) {
+    if (e.code === 'Escape') {
+      e.preventDefault()
+      clips.close()
+    }
+    return
+  }
   if (e.repeat) return
   if (e.code === 'Escape' || e.code === 'KeyP') {
     pause()
@@ -2394,9 +2456,27 @@ function renderActors(data, t, hide) {
   }
 }
 function frame() {
-  const dt = Math.min(0.12, clock.getDelta())
+  const delta = Math.min(0.12, clock.getDelta())
+  if (clips.open && (!screening || clips.waiting)) return
+  const dt = clips.time != null ? 1 / 30 : delta
   tm += dt
-  let c = input(dt)
+  const film = screening
+  const c = film ? film.cmd : input(dt)
+  if (film) {
+    const now = performance.now()
+    film.start ??= now
+    const t = clips.time ?? (now - film.start) / 1000
+    const gate = film.seek(t)
+    gas = c.gas
+    if (gate && clips.time == null) fx(680, s.trial.bonus === 150 ? 1450 : 950, 0.16, 0.17)
+    if (t >= s.trial.time && !film.ended) {
+      film.ended = true
+      if (s.trial.done === 'Impacto') {
+        explode(vec(player()))
+        if (clips.time == null) fx(780, 44, 1.4, 0.84, 'noise')
+      } else if (clips.time == null) fx(s.trial.stars ? 650 : 380, s.trial.stars ? 1400 : 115, 0.5, 0.26)
+    }
+  }
   command = c
   let p = player(),
     playing = fly(),
@@ -2409,7 +2489,10 @@ function frame() {
           const i = s.trial.index
           raceStep(s, c)
           recording.sample(s)
+          const pose = vr ? R.xr.getFrame()?.getViewerPose(R.xr.getReferenceSpace())?.transform : null
+          tape.capture(s, c, pose, origin, viewYaw, viewPitch)
           if (s.trial.index !== i) {
+            tape.splits.push({ time: s.trial.split, bonus: s.trial.bonus })
             if (opponent) s.trial.delta = s.trial.split - opponent.splits[i]
             fx(680, s.trial.bonus === 150 ? 1450 : 950, 0.16, 0.17)
             if (vr) for (const h of hands) pulse(h)
@@ -2444,10 +2527,10 @@ function frame() {
       playing = false
     }
   }
-  let active = s && (playing || on('pause') || on('calibrate') || on('options') || on('controls')),
+  let active = s && (film || playing || on('pause') || on('calibrate') || on('options') || on('controls')),
     cal = on('calibrate'),
     rep = active && replay && !replay.skip,
-    inside = cal || (active && (vr || !pref.third) && !rep)
+    inside = cal || (active && (film ? !film.third : vr || !pref.third) && !rep)
   const shipTime = active ? (ws && playing ? (link.time ?? s.time) : s.time) : tm
   const arena = active
     ? arenaId(s.arena)
@@ -2505,7 +2588,10 @@ function frame() {
       }
       cam.rotation.x = -0.147
     }
-    if (!vr && (look || viewYaw || viewPitch)) {
+    if (film && inside) {
+      cam.position.copy(film.position)
+      cam.quaternion.copy(film.rotation)
+    } else if (!vr && (look || viewYaw || viewPitch)) {
       camRig.rotation.set(viewPitch, viewYaw, 0, 'YXZ')
     }
   }
@@ -2516,7 +2602,7 @@ function frame() {
     drawDash(here)
     g = glass.x
     g.clearRect(0, 0, 960, 600)
-    if (vr && playing && !replay) {
+    if ((vr && playing && !replay) || (film && !film.ended)) {
       W = 960
       H = 600
       X = 480
@@ -2531,7 +2617,7 @@ function frame() {
   let showWorld = !!active && !replay?.skip
   const data = showWorld ? (rep ? playback() : s) : null
   if (showWorld) {
-    renderActors(data, tm, inside || occluded)
+    renderActors(data, tm, inside || occluded || (film?.ended && s.trial.done === 'Impacto'))
     if (rep && !vr) {
       rig.position.copy(replayCam.position)
       rig.quaternion.copy(replayCam.quaternion)
@@ -2567,7 +2653,14 @@ function frame() {
   sky(tm, rig.position, data ? data.planes : null, fleet, seaTime, arena)
   drawShots(data, eye, tm, inside, me)
   effects(dt, rep ? replayCam.position : rig.position)
-  audio(playing ? p : null, s, c, pref.volume, pref.effects, pref.engines)
+  audio(
+    playing || (film && clips.time == null && !film.ended) ? p : null,
+    s,
+    c,
+    pref.volume,
+    pref.effects,
+    pref.engines,
+  )
   monitor.visible = false
   ui.m.visible = false
   if (rep && vr) {
@@ -2596,7 +2689,18 @@ function frame() {
     W = 1220
     X = 610
   }
-  if (cal) calibrate()
+  if (film) {
+    if (!inside && !film.ended) raceHUD(p, false)
+    if (film.ended) {
+      rect(X - 317, Y - 77, 634, 154, '#041928ed')
+      rect(X - 317, Y - 77, 634, 4, gold)
+      txt(s.trial.done.toUpperCase(), X, Y - 38, 24, gold, 'center')
+      txt(clockText(s.trial.time) + '    /    ' + s.trial.points + ' PTS', X, Y + 4, 32, white, 'center')
+      txt(s.trial.course.name + '    •    ' + jets[p.j], X, Y + 48, 21, cyan, 'center')
+    }
+    rect(24, 22, 216, 40, '#041928df')
+    txt('COROA DO CÉU', 132, 42, 21, gold, 'center', 'italic 900')
+  } else if (cal) calibrate()
   else if (!playing) menu()
   else if (replay) {
     buttons = []
@@ -2631,7 +2735,7 @@ function frame() {
       g.strokeRect(0, 0, W, H)
     }
   } else buttons = []
-  if (tm < until && !replay) {
+  if (!film && tm < until && !replay) {
     rect(X - 230, 509, 460, 45, '#081b2dfa')
     txt(note, X, 532, 21, gold, 'center')
   }
@@ -2639,7 +2743,8 @@ function frame() {
     ui.m.visible = !playing || !!replay || tm < until
     if (ui.m.visible) ui.tex.needsUpdate = true
   }
-  drawView(!vr && pref.cinema, pref.ultra, !inside, !active && !inside)
+  drawView(!film && !vr && pref.cinema, pref.ultra, !inside, !active && !inside)
+  if (film) clips.frame(R.domElement, canvas, film.elapsed, film.duration)
   if (vr || !pref.motion || !playing || replay || p.dead) surge = 0
   else {
     surge += ((p.turbo || p.boost ? 1 : 0) - surge) * (1 - Math.exp(-dt * 9))

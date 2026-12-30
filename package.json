@@ -1,7 +1,9 @@
 {
   "dependencies": {
     "esbuild": "^0.28.2",
+    "mp4-muxer": "^5.2.2",
     "three": "^0.174.0",
+    "webm-muxer": "^5.1.4",
     "ws": "^8.18.3"
   },
   "type": "module",
