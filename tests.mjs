@@ -42,21 +42,30 @@ for (let k = 0; k < 18000; k++) {
 }
 assert.equal(s.win, 0)
 console.log('300 s / 18.000 passos OK')
-import { probes, move, rot, dir, ground, solid, roll } from './sim.js'
+import { probes, move, rot, dir, track, ground, solid, roll } from './sim.js'
 for (let j = 0; j < 4; j++) {
   for (let axis of ['roll', 'pitch'])
     for (let sign of [1, -1]) {
       let a = Object.assign(pilot(0, j, 'Acrobacia'), { age: 9, x: 0, y: 1450, z: 0, speed: 190 })
-      let duration = (2 * Math.PI) / (axis === 'roll' ? (roll[j] * Math.PI) / 180 : (roll[j] / 135) * 1.14)
-      let n = Math.ceil(duration * 15) * 4
-      for (let i = 1; i <= n; i++) {
-        let before = rot(a)
-        move(a, { gas: 0.93, soft: true, [axis]: sign }, duration / n)
-        assert.ok(before.angleTo(rot(a)) < 0.05)
-        if (i === n / 2) assert.ok(new Vector3(0, 1, 0).applyQuaternion(rot(a)).y < -0.999)
-        if (axis === 'pitch' && i === n / 4) assert.ok(dir(a).y * sign > 0.999)
+      // Follow the actual arc instead of assuming instantaneous constant rates.
+      let arc = 0,
+        inverted = false,
+        vertical = false
+      const basis = () => new Vector3(0, 1, 0).applyQuaternion(rot(a))
+      for (let i = 0; i < 1200 && arc < 2 * Math.PI; i++) {
+        const before = rot(a),
+          last = axis === 'roll' ? basis() : track(a)
+        move(a, { gas: 0.93, soft: true, [axis]: sign }, 1 / 60)
+        const next = axis === 'roll' ? basis() : track(a)
+        assert.ok(before.angleTo(rot(a)) < 0.07)
+        arc += Math.atan2(
+          last.clone().cross(next)[axis === 'roll' ? 'z' : 'x'] * (axis === 'roll' ? -sign : sign),
+          last.dot(next),
+        )
+        inverted ||= basis().y < -0.99
+        vertical ||= dir(a).y * sign > 0.99
       }
-      assert.ok(rot(a).angleTo(rot(pilot(0, j, 'Ref'))) < 0.001)
+      assert.ok(inverted && arc >= 2 * Math.PI && (axis === 'roll' || vertical), [j, axis, sign, arc].join())
     }
 }
 console.log('16 giros e loops contínuos OK')
@@ -113,7 +122,9 @@ for (let j = 0; j < 4; j++) {
         }
       }
     } else {
-      const mx = Math.max(...gltf.meshes[0].primitives.map((p) => gltf.accessors[p.attributes.POSITION].max[0]))
+      const mx = Math.max(
+        ...gltf.meshes[0].primitives.map((p) => gltf.accessors[p.attributes.POSITION].max[0]),
+      )
       assert.ok(Math.abs(mx - tip[0]) < 0.25)
       assert.ok(engine[2] > 3)
     }
@@ -189,10 +200,14 @@ for (let j = 0; j < 4; j++) {
     let a = Object.assign(pilot(0, j, 'Teste'), { age: 7, x: 0, y: 1100, z: 0, speed: 190 })
     const dt = Math.abs(angle) / roll[j] / 60
     for (let i = 0; i < 120; i++) move(a, { roll: Math.sign(angle) * 0.5, gas: 0.89 }, dt)
-    let q = rot(a)
-    assert.ok(Math.abs(new Vector3(0, 1, 0).applyQuaternion(q).y - Math.cos((angle * Math.PI) / 180)) < 1e-5)
-    for (let i = 0; i < 300; i++) move(a, { gas: 0.89 }, 1 / 60)
-    assert.ok(q.angleTo(rot(a)) < 1e-5)
+    // Residual roll decays after release. Gravity still curves the trajectory.
+    for (let i = 0; i < 120; i++) move(a, { gas: 0.89 }, 1 / 60)
+    assert.ok(Math.abs(a.omega) < 0.001)
+    assert.ok(
+      Math.abs(Math.cos(a.bank) - Math.cos((angle * Math.PI) / 180)) < 0.055,
+      [j, angle, a.bank].join(),
+    )
+    assert.ok(a.y < 1100 && a.vy < 0)
   }
   let a = Object.assign(pilot(0, j, 'Teste'), { age: 7, x: 0, y: 1100, z: 0, speed: 190 })
   for (let i = 0; i < 180; i++) move(a, { turbo: true, gas: 1 }, 1 / 60)
@@ -206,4 +221,4 @@ for (let j = 0; j < 4; j++) {
   move(a, { turbo: true, gas: 1 }, 1 / 60)
   assert.equal(a.nitro, 1)
 }
-console.log('24 atitudes mantidas, 4 turbos e recargas OK')
+console.log('24 inclinações sem recentralização, 4 turbos e recargas OK')

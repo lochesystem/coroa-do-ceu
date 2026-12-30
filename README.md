@@ -1,9 +1,15 @@
 # Coroa do Céu • Twin Tails
-### Alfa 0.16.0
+### Alfa 0.17.0
 
-[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.16.0) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
+[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.17.0) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
 
 Dispute uma única coroa na Baía da Coroa. Decole, atravesse o marcador dourado e sobreviva por cinco minutos. O piloto que acertar o tiro fatal fica com a coroa. O tempo reinicia a cada transferência, exceto quando a sala escolhe **Tempo herdado**. Em caso de colisão fatal a coroa fica livre. Quem cai vê a cena por fora e volta à garagem em cinco segundos.
+
+## Física de voo • 0.17.0
+
+No voo livre, incline as asas e puxe o manche para fechar a curva. A sustentação gira com as asas e a trajetória pode perder altura. O símbolo dourado indica a direção do deslocamento quando se afasta da mira. Se aparecer ESTOL, alivie o manche e recupere velocidade. Reserve altura para sair de mergulhos, especialmente com a Condor.
+
+[Prompt, equações, parâmetros e ensaios](docs/Prompt-Fisica-0170.md)
 
 ## Turbinas e encaixes • 0.16.0
 

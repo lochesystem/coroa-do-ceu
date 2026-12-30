@@ -54,8 +54,8 @@ for (const course of [0, 1, 2].flatMap(circuit)) {
       raceStep(s, {
         free: true,
         gas: 1,
-        yaw: clamp(5 * Math.atan2(v.x, -v.z)),
-        pitch: clamp(5 * Math.atan2(v.y, Math.hypot(v.x, v.z))),
+        yaw: clamp(6 * Math.atan2(v.x, -v.z)),
+        pitch: clamp(6 * Math.atan2(v.y, Math.hypot(v.x, v.z))),
       })
       capture.sample(s)
       if (Math.abs(s.time - 4) < 1e-6) mid = { pos: vec(p), q: rot(p) }

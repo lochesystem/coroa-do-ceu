@@ -33,6 +33,7 @@ import {
   solid,
   clear,
   dir,
+  track,
   dist,
   create,
   pilot,
@@ -2058,6 +2059,22 @@ function combat(p, inside) {
   ring(center, cy, 19, cyan, 2)
   ring(center, cy, 2, white)
   for (let u of [-1, 1]) line(center + u * 12, cy, center + u * 31, cy, cyan, 2)
+  if (p.vx != null && p.speed > 15 && !look && !viewPitch && !viewYaw) {
+    const v = track(p).applyQuaternion(rot(p).invert())
+    if (!inside)
+      v.applyQuaternion(camRig.quaternion.clone().invert()).applyQuaternion(cam.quaternion.clone().invert())
+    const f = inside ? 994 : H / (2 * Math.tan((cam.fov * Math.PI) / 360))
+    if (v.z < -0.5) {
+      const x = X - (f * v.x) / v.z,
+        y = Y + (f * v.y) / v.z
+      if (Math.hypot(x - center, y - cy) > 27 && y > 95 && y < H - 82) {
+        ring(x, y, 7, gold, 2)
+        for (const sign of [-1, 1]) line(x + sign * 7, y, x + sign * 16, y, gold, 2)
+        line(x, y - 7, x, y - 13, gold, 2)
+      }
+    }
+    if (Math.abs(p.load - 1) > 0.35) txt(p.load.toFixed(1) + ' G', center + 52, cy - 36, 16, gold)
+  }
   if (command.aim && p.miss) {
     const msg =
       p.lock >= 1
@@ -2163,7 +2180,7 @@ function combat(p, inside) {
     if (target) {
       let future = vec(target)
         .sub(p)
-        .addScaledVector(dir(target), (target.speed * dist(target, p)) / 900)
+        .addScaledVector(track(target), (target.speed * dist(target, p)) / 900)
         .applyQuaternion(rot(p).invert())
       if (!inside) future.sub(cam.position).applyQuaternion(cam.quaternion.clone().invert())
       let f = inside ? 994 : H / (2 * Math.tan((cam.fov * Math.PI) / 360))
@@ -2190,11 +2207,13 @@ function combat(p, inside) {
             ? 'IMPULSO'
             : p.heal
               ? 'REPARANDO'
-              : p.speed < 46 && p.age > 5
-                ? 'ACELERE'
-                : p.protect
-                  ? 'PROTEÇÃO DE SAÍDA'
-                  : ''
+              : p.stall && !p.dead
+                ? 'ESTOL • ALIVIE E ACELERE'
+                : p.speed < 46 && p.age > 5
+                  ? 'ACELERE'
+                  : p.protect
+                    ? 'PROTEÇÃO DE SAÍDA'
+                    : ''
   if (alert) txt(alert, X, inside ? 106 : 145, 21, p.protect ? cyan : red, 'center')
   const row = inside ? 435 : pref.third ? H - 48 : 105
   const useKey = vr ? 'A' : mobile && !pad ? 'ITEM' : pad ? 'RB' : 'ESPAÇO'
@@ -2558,11 +2577,12 @@ function frame() {
   const display = on('jets')
   if (showcase.visible) checkSurfaces(showcase.children[0], tm, display)
   // The local shutter reopens on respawn. Other pilots retain an unobstructed runway.
-  const opening = display || (!active && cal)
-    ? 0
-    : active && (!rep || vr)
-      ? shutterOpening(shipTime, film ? 0 : here.dead)
-      : 1
+  const opening =
+    display || (!active && cal)
+      ? 0
+      : active && (!rep || vr)
+        ? shutterOpening(shipTime, film ? 0 : here.dead)
+        : 1
   camRig.position.set(0, 0, 0)
   camRig.rotation.set(0, 0, 0)
   if (!vr) {

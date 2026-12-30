@@ -1,3 +1,4 @@
+import { advanceAir, motion, storeVelocity } from './aero.js'
 import { arenaId, altitude } from './arenas.js'
 import { fleetAt } from './patrol.js'
 import { Vector3 as V, Quaternion, Euler } from 'three'
@@ -17,6 +18,7 @@ export const clamp = (x, l = -1, h = 1) => Math.max(l, Math.min(h, x)),
       : new Quaternion().setFromEuler(new Euler(p.pitch, p.yaw, p.bank, 'YXZ')),
   vec = (p) => new V(p.x, p.y, p.z),
   dir = (p) => new V(0, 0, -1).applyQuaternion(rot(p)),
+  track = (p) => motion(p)?.normalize() ?? dir(p),
   dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
 export const spawn = (i) => ({
   x: 3200 * Math.sin((i * tau) / 8),
@@ -360,6 +362,14 @@ export function pilot(i, j, name, bot = false) {
     pitch: 0,
     bank: 0,
     speed: 0,
+    vx: null,
+    vy: 0,
+    vz: 0,
+    omega: 0,
+    alpha: 0,
+    beta: 0,
+    load: 0,
+    stall: false,
     hp: hp[j],
     heat: 0,
     cool: 0,
@@ -458,7 +468,7 @@ function ai(s, p, fleet) {
   let d = dist(p, b),
     f = dir(p),
     v = vec(b).sub(p)
-  if (!king && b.speed) v.addScaledVector(dir(b), (b.speed * d) / 900)
+  if (!king && b.speed) v.addScaledVector(track(b), (b.speed * d) / 900)
   let e = wrap(Math.atan2(-v.x, -v.z) - p.yaw),
     pitch = Math.atan2(v.y, Math.hypot(v.x, v.z))
   for (let i = 1; i <= 5; i++) {
@@ -567,12 +577,10 @@ function impact(p, prev, before, fleet, arena) {
 export function move(p, c, dt) {
   let j = p.j,
     b = clamp(c.roll || 0),
-    t = clamp(c.pitch || 0),
-    free = !p.bot && c.free !== false
+    t = clamp(c.pitch || 0)
   p.age += dt
   if (p.bot) {
-    if (free) p.bank = wrap(p.bank - b * roll[j] * dt * 0.01745)
-    else p.bank += clamp(wrap(-b * (c.soft ? 0.72 : 1.13) - p.bank) * 5) * roll[j] * dt * 0.01745
+    p.bank += clamp(wrap(-b * (c.soft ? 0.72 : 1.13) - p.bank) * 5) * roll[j] * dt * 0.01745
   }
   // The pickup takes precedence and leaves the on-board reservoir intact.
   if (!c.turbo) p.exhausted = false
@@ -589,45 +597,22 @@ export function move(p, c, dt) {
   const burn = p.turbo || p.boost > 0
   let rate = roll[j] / 135,
     desired = burn ? max[j] + (p.boost ? 120 : 103) : clamp(c.gas || 0, 0, 1) * max[j]
-  p.speed +=
-    clamp(
-      (desired - p.speed) * (burn ? 2.4 : 1.35) - 23 * Math.sin(p.pitch) - 8 * Math.abs(Math.sin(p.bank)),
-      -85,
-      burn ? 169 : 82,
-    ) * dt
-  if (p.speed < 68 && p.age < 6 && p.y <= 124.01 && !p.q) {
-    p.pitch = 0
-    p.bank = 0
-    p.y = 124
+  if (!p.bot && (p.q || p.speed >= 68 || Math.abs(p.y - 124) > 0.01)) {
+    orient(p, advanceAir(p, c, dt, rot(p), (roll[j] * Math.PI) / 180, desired, burn))
   } else {
-    let turn = (p.speed > 45 ? 1 : 0.45) * rate
-    if (!p.bot) {
-      // Pitch and roll are increments around the aircraft axes even when inverted.
-      let q = rot(p),
-        authority = (roll[j] * Math.PI) / 180
-      if (Math.abs(b) > 0.88) p.acro = true
-      if (Math.abs(b) < 0.09) p.acro = false
-      let direct = free || p.acro
-      let lateral = new V(1, 0, 0).applyQuaternion(q).y
-      let rollRate = direct ? -b * authority : clamp((-b * (c.soft ? 0.72 : 1.13) - lateral) * 4) * authority
-      if (!b && Math.abs(lateral) < 0.0001) rollRate = 0
-      let pitchRate = turn * t * 1.14
-      if (b || t || c.yaw) p.tookControl = true
-      if (p.age < 4.3 && !p.tookControl && !c.manual && p.pitch < 0.105)
-        pitchRate += Math.min(0.43, (0.105 - p.pitch) / dt)
-      q.multiply(
-        new Quaternion().setFromEuler(
-          new Euler(pitchRate * dt, -(c.yaw || 0) * 0.75 * turn * dt, rollRate * dt, 'YXZ'),
-        ),
-      )
-      if (!direct)
-        q.premultiply(new Quaternion().setFromAxisAngle(new V(0, 1, 0), lateral * turn * 1.22 * dt))
-      if (p.speed < 46)
-        q.premultiply(
-          new Quaternion().setFromAxisAngle(new V(Math.cos(p.yaw), 0, -Math.sin(p.yaw)), -0.65 * dt),
-        )
-      orient(p, q)
+    // The runway constrains vertical motion. AI retains its navigation controller.
+    p.speed +=
+      clamp(
+        (desired - p.speed) * (burn ? 2.4 : 1.35) - 23 * Math.sin(p.pitch) - 8 * Math.abs(Math.sin(p.bank)),
+        -85,
+        burn ? 169 : 82,
+      ) * dt
+    if (!p.bot || (p.speed < 68 && p.age < 6 && p.y <= 124.01 && !p.q)) {
+      p.pitch = 0
+      p.bank = 0
+      p.y = 124
     } else {
+      let turn = (p.speed > 45 ? 1 : 0.45) * rate
       p.yaw = wrap(
         p.yaw + dt * turn * (Math.sin(p.bank) * 1.22 - (c.yaw || 0) * 0.62 + Math.sin(p.bank) * t * 0.62),
       )
@@ -636,19 +621,25 @@ export function move(p, c, dt) {
         -1.54,
         1.54,
       )
-      if (p.age < 4.3 && !free && !c.manual && p.pitch < 0.105 && t >= 0)
+      if (p.age < 4.3 && !c.manual && p.pitch < 0.105 && t >= 0)
         p.pitch = Math.min(0.105, p.pitch + dt * 0.43)
     }
   }
-  let pos = vec(p).addScaledVector(dir(p), p.speed * dt),
+  let path = track(p),
+    pos = vec(p).addScaledVector(path, p.speed * dt),
     len = pos.length(),
     n = pos.clone().normalize(),
-    out = n.dot(dir(p))
+    out = n.dot(path)
   if (len > 3550 && out > 0) {
     let u = clamp((len - 3550) / 430, 0, 1)
     p.yaw = wrap(p.yaw + clamp(wrap(Math.atan2(pos.x, pos.z) - p.yaw)) * dt * u * 3)
-    p.pitch += clamp(-Math.asin(n.y) * 0.3 - p.pitch) * dt * u * 2
-    if (p.q) orient(p, rot({ ...p, q: null }))
+    if (p.bot || p.y > 2800) p.pitch += clamp(-Math.asin(n.y) * 0.3 - p.pitch) * dt * u * 2
+    if (p.q) {
+      const before = rot(p)
+      orient(p, rot({ ...p, q: null }))
+      storeVelocity(p, path.multiplyScalar(p.speed).applyQuaternion(rot(p).multiply(before.invert())))
+    }
+    if (!p.bot && p.y < 2800) n.setY(0).normalize()
     pos.addScaledVector(n, -out * u * p.speed * dt)
   }
   if (len > 3990) pos.clampLength(0, 3990)
