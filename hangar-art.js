@@ -1,11 +1,12 @@
 import * as T from 'three'
-import { jets } from './sim.js'
+import { jets, tailNumbers } from './sim.js'
 
 export const liveries = [
   ['#176ee6', '#56dcff', 'VELOCIDADE', 'A-01'],
   ['#d32738', '#ff7342', 'INTERCEPTAÇÃO', 'F-02'],
   ['#e99512', '#ffcf4c', 'CARGA PESADA', 'C-03'],
   ['#00a599', '#98ffbf', 'ASA DELTA', 'AR-04'],
+  ['#db8110', '#ffcc46', 'ASSALTO', 'M-07'],
 ]
 // One reusable set of painted panels. All dimensions below are texture pixels.
 export function paintBay(type) {
@@ -63,6 +64,7 @@ export function paintBay(type) {
         [0, -106, 36, -68, 116, -79, 187, -38, 90, -39, 53, 42, 0, 122],
         [0, -45, 52, -28, 80, -81, 193, -62, 159, 2, 80, 12, 54, 73, 0, 115],
         [0, -86, 190, 65, 58, 35, 18, 64, 0, 145],
+        [0,-85,155,-85,173,-22,36,-22,29,100,0,130],
       ]
       polygon(col, ...profiles[j])
       if (j === 1) polygon('#0e1b31', 14, -39, 65, -25, 22, -16)
@@ -103,7 +105,7 @@ export function paintBay(type) {
       rect(440, 217, 1168, 23, '#09182a')
       print('T W I N    T A I L S     /     A V I A Ç Ã O', 1024, 286, 38, light)
       print(jets[j].toUpperCase(), 1024, 427, 176, '#f4f9fc', 1130)
-      print('0' + (j + 1), 565, 655, 300, '#e5f1fa')
+      print(tailNumbers[j], 565, 655, 300, '#e5f1fa')
       insignia(j, 1482, 638, light)
       print(role, 1464, 858, 35, '#eafaff')
       rect(0, 938, w, 86, '#0b1c2a')

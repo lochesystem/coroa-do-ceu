@@ -4,14 +4,15 @@ import { topSpeed, advanceAir, motion, storeVelocity } from './aero.js'
 import { arenaId, altitude } from './arenas.js'
 import { fleetAt } from './patrol.js'
 import { Vector3 as V, Quaternion, Euler } from 'three'
-export const jets = ['Andorinha', 'Falcão', 'Condor', 'Arraia'],
-  hp = [85, 95, 130, 105],
+export const jets = ['Andorinha', 'Falcão', 'Condor', 'Arraia', 'Martelo'],
+  tailNumbers = ['01','02','03','04','07'],
+  hp = [85, 95, 130, 105, 165],
   max = jets.map(() => topSpeed),
-  roll = [155, 115, 85, 125],
+  roll = [155, 115, 85, 125, 75],
   items = ['Míssil', 'Escudo', 'Impulso', 'Reparo', 'Flares'],
-  colors = [0x1f83dd, 0xf7462a, 0xffb720, 0x00c2aa],
+  colors = [0x1f83dd, 0xf7462a, 0xffb720, 0x00c2aa, 0xffa915],
   names = ['Vega', 'Falésia', 'Brisa', 'Ícaro', 'Lua', 'Raio', 'Nimbo', 'Trovão']
-const tactical = [215, 255, 185, 220]
+const tactical = [215, 255, 185, 220, 180]
 export const shotSpeed = (speed, missile = false) => (missile ? 650 : 900) + Math.max(0, speed - 220)
 export const clamp = (x, l = -1, h = 1) => Math.max(l, Math.min(h, x)),
   tau = Math.PI * 2,
@@ -579,18 +580,27 @@ export const airframes = [
     fin: [4.88, 0.93, 2.47],
     gun: 2.1,
   },
+  {
+    tip: [7.18, 0.53, 0.61],
+    engine: [3.854, -1.253, 2.1],
+    nose: 6.55,
+    wing: [4.67, 0.69, 0.52],
+    fin: [2.04, 2.677, 5.25],
+    gun: 1.12,
+  },
 ]
 export const probes = airframes.map(({ tip, engine, nose, wing, fin }, i) => [
   [0, -0.8, 0],
   [0, -0.15, -nose],
-  [0, 0, [4.98, 4.6, 4.2, 3.28][i]],
-  [0, [1.54, 1.37, 1.71, 1.3][i], -1.7],
+  [0, 0, [4.98, 4.6, 4.2, 3.28, 2.93][i]],
+  [0, [1.54, 1.37, 1.71, 1.3, 1.54][i], -1.7],
   ...[-1, 1].flatMap((k) =>
     [
       tip,
       wing,
       fin,
       engine,
+      ...(i === 4 ? [[3.854,-2.327,-.82], [3.854,-1.253,-1.7], [2.04,.68,6.06]] : []),
       ...(i === 2
         ? [
             [1.63, 2.22, 1.65],

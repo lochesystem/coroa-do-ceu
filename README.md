@@ -1,9 +1,15 @@
 # Coroa do Céu • Twin Tails
-### Alfa 0.20.5
+### Alfa 0.21.0
 
-[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.20.5) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
+[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.21.0) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
 
 Dispute uma única coroa na Baía da Coroa. Decole, atravesse o marcador dourado e sobreviva por cinco minutos. O piloto que acertar o tiro fatal fica com a coroa. O tempo reinicia a cada transferência, exceto quando a sala escolhe **Tempo herdado**. Em caso de colisão fatal a coroa fica livre. Quem cai vê a cena por fora e volta à garagem em cinco segundos.
+
+## Martelo 07 • 0.21.0
+
+Em Aeronaves, escolha 07 Martelo. O quinto modelo tem casco de 165 HP e rolagem de 75°/s. As turbinas ficam sob as asas. A cabine possui ajuste de assento independente e comandos reversíveis. Em salas com o Martelo, todos devem usar uma versão compatível.
+
+Os arquivos Jet4 e Cabin4 usam o índice 4 da frota. Para gerar o exterior, use `blender -b -P tools/martelo.py`. Para a cabine, use `blender -b -P tools/fleet.py -- --martelo`. Valide as folgas com `blender -b --python-exit-code 1 -P tools/clearance.py`.
 
 ## Guia interativo no Quest • 0.20.5
 

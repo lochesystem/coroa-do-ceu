@@ -266,6 +266,7 @@ export function workshop(scene, assets) {
         [15, -20, 0.85],
         [20, 10, 0.85],
       ],
+      [[-18, -18, 1.56], [18, -18, 1.56]],
     ]
     fan.count = sets[j].length
     for (let k = 0; k < 6; k++) {

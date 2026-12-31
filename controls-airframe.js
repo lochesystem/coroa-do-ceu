@@ -64,7 +64,7 @@ export function actuators(j) {
     if (!reset)
       state.spin = (state.spin + Math.min(0.21, dt * (1.25 + 4.8 * Math.min(speed / 300, 1)))) % (2 * Math.PI)
     const turn = roll[j] / 135
-    const response = reset ? 1 : 1 - Math.exp(-dt * (j === 2 ? 9 : 15))
+    const response = reset ? 1 : 1 - Math.exp(-dt * (j === 4 ? 8 : j === 2 ? 9 : 15))
     const authority = 1 - 0.28 * MathUtils.smoothstep(speed, 155, 315)
     const bank = cmd?.roll ?? (-delta.z * rate) / (roll[j] * MathUtils.DEG2RAD)
     const pitch = cmd?.pitch || (delta.x * rate) / (1.14 * turn)

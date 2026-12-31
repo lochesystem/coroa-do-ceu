@@ -95,7 +95,7 @@ export function audio(p, s, c, volume, effects, engines = 0.3) {
   const rpm = p ? engineRPM(p.speed) : 0
   mg.gain.setTargetAtTime(p && !p.dead ? 0.08 + rpm / 975 : 0, t, 0.1)
   if (p) {
-    motor.frequency.setTargetAtTime(47 + p.j * 13 + rpm * 0.73 + (burn ? 90 : 0), t, 0.09)
+    motor.frequency.setTargetAtTime((p.j === 4 ? 35 : 47 + p.j * 13) + rpm * (p.j === 4 ? 0.51 : 0.73) + (burn ? 90 : 0), t, 0.09)
     if (c.fire && !p.hot && !p.dead && t > shot && s.time > 0) {
       shot = t + 0.065
       fx(1800, 170, 0.14, 0.68, 'noise')

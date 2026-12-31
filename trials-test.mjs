@@ -42,7 +42,7 @@ for (const course of [0, 1, 2].flatMap(circuit)) {
     assert.equal(grade(course, t), 3 - i)
     assert.equal(grade(course, t + 0.01), 2 - i)
   })
-  for (let j = 0; j < 4; j++) {
+  for (let j = 0; j < 5; j++) {
     const s = start(course.i, j, course.arena),
       p = s.planes[0],
       r = s.trial
@@ -59,7 +59,7 @@ for (const course of [0, 1, 2].flatMap(circuit)) {
         gateIndex = r.index
       raceStep(s, {
         free: true,
-        gas: ([215, 255, 185, 220][j] * 3.6) / 1700,
+        gas: ([215, 255, 185, 220, 173][j] * 3.6) / 1700,
         yaw: clamp(6 * Math.atan2(v.x, -v.z)),
         pitch: clamp(6 * Math.atan2(v.y, Math.hypot(v.x, v.z))),
       })
@@ -104,4 +104,4 @@ Object.assign(crash.planes[0], { x: 0, y: 151, z: 1670, speed: 180 })
 for (let i = 0; i < 330; i++) raceStep(crash, { gas: 1 })
 assert.equal(crash.trial.done, 'Impacto')
 assert.equal(crash.trial.stars, 0)
-console.log('30 courses, 120 flights, scoring, boundaries, timeout and impact OK')
+console.log('30 courses, 150 flights, scoring, boundaries, timeout and impact OK')

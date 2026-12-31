@@ -12,7 +12,8 @@ function join(code) {
       JSON.stringify({
         code,
         arena: code ? 0 : arena,
-        j: 2,
+        j: code ? 2 : 4,
+        fleet: 5,
         name: code ? 'Piloto B' : 'Piloto A',
         bots: true,
       }),
@@ -27,6 +28,7 @@ function join(code) {
       if (m.host && m.players.length === 2) w.send('{"start":true}')
     }
     if (m.s) {
+      if (m.s.planes[0].j !== 4 || m.s.planes[0].hp !== 165 || m.s.planes[1].j !== 2) throw Error("Modelo incorreto")
       if (!values.includes(w)) values.push(w)
       if (m.s.planes.length !== 8 || m.s.planes[1].name !== 'Piloto B') throw Error('sala')
       w.send(JSON.stringify({ c: { gas: 1, fire: true } }))

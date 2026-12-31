@@ -3,7 +3,7 @@ import * as T from 'three'
 const plume = new T.CylinderGeometry(0.12, 1, 1, 16, 56, true)
 plume.translate(0, 0.5, 0).rotateX(Math.PI / 2)
 export function nozzle(engine, bloom, j) {
-  const radius = [0.57, 0.483, 0.54, 0.43][j]
+  const radius = [0.57, 0.483, 0.54, 0.43, 0.69][j]
   const glow = new T.Sprite(
     new T.SpriteMaterial({ map: bloom, color: 0xff9940, blending: T.AdditiveBlending, depthWrite: false }),
   )

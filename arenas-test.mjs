@@ -26,7 +26,7 @@ for (const id of [1, 2]) {
   assert.ok(!solid({ x: 0, y: 151, z: 1650 }, [], id))
   const scene = create(false, false, true, id)
   for (let a of [...scene.boxes, scene.crown]) assert.ok(!solid(a, [], id))
-  for (let j = 0; j < 4; j++) {
+  for (let j = 0; j < 5; j++) {
     const s = create(false, false, false, id)
     for (let i = 0; i < 8; i++) s.planes[i] = pilot(i, j, 'P')
     const cmd = s.planes.map(() => ({ gas: 0.84, free: true }))
@@ -35,6 +35,6 @@ for (const id of [1, 2]) {
   }
   for (let i = 0; i < 1800; i++) step(scene, [])
   assert.ok(scene.events.some((e) => e.t === 'crown') || scene.king >= 0)
-  console.log('Arena', id, ix.length / 3, 'triangles, 32 launches, terrain, crown, crates and AI OK')
+  console.log('Arena', id, ix.length / 3, 'triangles, 40 launches, terrain, crown, crates and AI OK')
 }
 assert.ok(solid({ x: 0, y: 151, z: 1650 }))

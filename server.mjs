@@ -3,11 +3,11 @@ import { arenaId, terrainField } from './arenas.js'
 import { createServer } from 'node:http'
 import { WebSocketServer } from 'ws'
 import { randomBytes } from 'node:crypto'
-import { create, pilot, step, drop, clamp, names } from './sim.js'
+import { create, pilot, step, drop, clamp, names, jets } from './sim.js'
 // Prepare terrain before accepting pilots so opening a new arena never stalls a live room.
 terrainField(1)
 terrainField(2)
-const http = createServer((req, res) => res.end('Coroa do Céu • 0.20.4 • online'))
+const http = createServer((req, res) => res.end('Coroa do Céu • 0.21.0 • online'))
 const rooms = new Map(),
   wss = new WebSocketServer({ server: http, maxPayload: 2048 }),
   encode = (v) => JSON.stringify(v, (k, v) => (typeof v === 'number' ? Math.round(v * 10000) / 10000 : v)),
@@ -66,6 +66,9 @@ wss.on('connection', (w) => {
           })
         }
         let room = rooms.get(code)
+        if (room && ((room.martelo && m.fleet !== jets.length) ||
+            (m.j === 4 && [...room.clients].some(c => c.fleet !== jets.length))))
+          return send(w, { error: 'Atualizem o jogo para voar com o Martelo.' })
         if (room?.mode && m.battle !== 1) return send(w, { error: 'Atualize o jogo para acessar este modo.' })
         if (room?.arena && m.arena == null)
           return send(w, { error: 'Atualize o jogo para acessar esta arena.' })
@@ -84,7 +87,9 @@ wss.on('connection', (w) => {
         w.session = randomBytes(18).toString('hex')
         w.i = [0, 1, 2, 3, 4, 5, 6, 7].find((i) => ![...r.clients].some((x) => x.i === i))
         w.name = String(m.name || names[w.i]).slice(0, 14)
-        w.j = clamp(m.j | 0, 0, 3)
+        w.j = clamp(m.j | 0, 0, jets.length - 1)
+        w.fleet = m.fleet
+        if (w.j === 4) r.martelo = true
         r.clients.add(w)
         info(r)
         return
@@ -122,8 +127,8 @@ wss.on('connection', (w) => {
     if (!r) return
     r.clients.delete(w)
     if (r.live && r.s.win < 0) {
-      let { i, j, name, session } = w
-      r.away.set(session, { i, j, name, session })
+      let { i, j, name, session, fleet } = w
+      r.away.set(session, { i, j, name, session, fleet })
       r.cmd[i] = { gas: 0.75, cancel: true }
       setTimeout(() => {
         if (!r.away.delete(session)) return

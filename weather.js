@@ -93,7 +93,7 @@ export function wind(p, t, arena, terrain) {
     wz = w.dz * f
   const slope = (h - terrain(p.x - wx * 14, p.z - wz * 14, arena)) / 14
   const lift = min(3, max(0, slope)) * (1 - smooth(50, 405, agl))
-  const buffet = ([1, 0.77, 0.43, 0.84][p.j] || 1) * (density(p, w, false) * 2.5 + (p.wake || 0) * 4.2)
+  const buffet = ([1, 0.77, 0.43, 0.84, 0.37][p.j] || 1) * (density(p, w, false) * 2.5 + (p.wake || 0) * 4.2)
   const launch = smooth(2, 7, p.age) * (p.tookControl || p.bot ? 1 : 0.16 + 0.84 * smooth(18, 23, p.age))
   const gain = launch * smooth(2, 42, agl)
   p.wx = gain * (wx + 2 * gust + buffet * sin(t * 4.8 + p.z * 0.026))

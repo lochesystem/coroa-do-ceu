@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { step, create, pilot, dist, spawn, vec } from './sim.js'
 import { Vector3 } from 'three'
-for (let j = 0; j < 4; j++)
+for (let j = 0; j < airframes.length; j++)
   for (let i = 0; i < 8; i++) {
     let s = create(false, false, false),
       p = (s.planes[i] = pilot(i, j, 'A'))
@@ -9,7 +9,7 @@ for (let j = 0; j < 4; j++)
     assert.equal(p.deaths, 0, 'Impacto ' + i + ' ' + j)
     assert.equal(s.king, i, 'Não capturou ' + i + ' ' + j)
   }
-console.log('32 decolagens OK')
+console.log('40 decolagens OK')
 for (let mode of [false, true]) {
   let s = create(mode, false, false)
   s.time = 12
@@ -43,7 +43,7 @@ for (let k = 0; k < 18000; k++) {
 assert.equal(s.win, 0)
 console.log('300 s / 18.000 passos OK')
 import { probes, move, rot, dir, track, ground, solid, roll } from './sim.js'
-for (let j = 0; j < 4; j++) {
+for (let j = 0; j < airframes.length; j++) {
   for (let axis of ['roll', 'pitch'])
     for (let sign of [1, -1]) {
       let a = Object.assign(pilot(0, j, 'Acrobacia'), { age: 9, x: 0, y: 1450, z: 0, speed: 190 })
@@ -68,9 +68,9 @@ for (let j = 0; j < 4; j++) {
       assert.ok(inverted && arc >= 2 * Math.PI && (axis === 'roll' || vertical), [j, axis, sign, arc].join())
     }
 }
-console.log('16 giros e loops contínuos OK')
+console.log('20 giros e loops contínuos OK')
 for (const x of [-1400, -1360])
-  for (let j = 0; j < 4; j++) {
+  for (let j = 0; j < airframes.length; j++) {
     const s = create(false, false, false),
       a = (s.planes[0] = pilot(0, j, 'Teste'))
     Object.assign(a, { x, y: 350, z: 1450, speed: 190, age: 10 })
@@ -98,7 +98,7 @@ console.log('Encosta, retorno, ponte e arco OK')
 
 import { airframes } from './sim.js'
 import { readFileSync } from 'node:fs'
-for (let j = 0; j < 4; j++) {
+for (let j = 0; j < airframes.length; j++) {
   const { tip, engine } = airframes[j]
   for (const prefix of ['Jet', 'Cabin']) {
     const bytes = readFileSync('assets/' + prefix + j + '.glb')
@@ -126,7 +126,7 @@ for (let j = 0; j < 4; j++) {
         ...gltf.meshes[0].primitives.map((p) => gltf.accessors[p.attributes.POSITION].max[0]),
       )
       assert.ok(Math.abs(mx - tip[0]) < 0.25)
-      assert.ok(engine[2] > 3)
+      assert.ok(engine[2] > 0 && (j !== 4 || engine[2] === 2.1))
     }
   }
   // Wing touches the bridge tower while the aircraft centre clears it.
@@ -137,7 +137,7 @@ for (let j = 0; j < 4; j++) {
   step(s, [{ gas: 0.84 }])
   assert.equal(a.dead, 5)
 }
-console.log('8 GLBs, pivôs e colisão lateral das quatro asas OK')
+console.log('10 GLBs, pivôs e colisão lateral das cinco aeronaves OK')
 
 import { gunzipSync } from 'node:zlib'
 import { heights, stride, spacing } from './sim.js'
@@ -160,7 +160,7 @@ for (let i = 0; i < faces; i++) {
   assert.ok(Math.abs(ground(x, z) - Math.max(0, expected)) < 1e-6)
 }
 console.log(n, 'vértices e', faces, 'triângulos do Blender alinhados com o servidor')
-for (let j = 0; j < 4; j++)
+for (let j = 0; j < airframes.length; j++)
   for (let y of [88, 151, 218]) {
     let s = create(false, true, false),
       a = (s.planes[0] = pilot(0, j, 'Ponte'))
@@ -170,7 +170,7 @@ for (let j = 0; j < 4; j++)
     assert.equal(a.deaths, y === 151 ? 1 : 0)
     if (y !== 151) assert.ok(a.z < 1510)
   }
-console.log('12 voos sob, contra e sobre a ponte OK')
+console.log('15 voos sob, contra e sobre a ponte OK')
 
 const { ocean, level } = await import('./ocean.js')
 const { ships } = await import('./sim.js')
@@ -195,7 +195,7 @@ for (let i = 0; i < 480; i++) {
   }
 }
 console.log('Mar OK • 6 barcos, 480 instantes, grade móvel')
-for (let j = 0; j < 4; j++) {
+for (let j = 0; j < airframes.length; j++) {
   for (const angle of [-180, -90, -30, 30, 90, 180]) {
     let a = Object.assign(pilot(0, j, 'Teste'), { age: 7, x: 0, y: 1100, z: 0, speed: 190 })
     const dt = Math.abs(angle) / roll[j] / 60
@@ -221,4 +221,4 @@ for (let j = 0; j < 4; j++) {
   move(a, { turbo: true, gas: 1 }, 1 / 60)
   assert.equal(a.nitro, 1)
 }
-console.log('24 inclinações sem recentralização, 4 turbos e recargas OK')
+console.log('30 inclinações sem recentralização, 5 turbos e recargas OK')

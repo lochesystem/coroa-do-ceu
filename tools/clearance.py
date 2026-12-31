@@ -23,7 +23,7 @@ def sweep(obj):
         a = limit * k / 12
         yield a, tree(obj, Quaternion(axis, radians(a)))
 
-for j in range(4):
+for j in range(5):
     bpy.ops.wm.open_mainfile(filepath=os.path.abspath('assets/Jet%d.blend' % j))
     body = bpy.data.objects['Jet%d' % j]
     shapes = {body.name: [(0, tree(body, Quaternion()))]}

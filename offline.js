@@ -44,7 +44,7 @@ async function sound(film, tape, pref) {
   for (let t = 0; t < r.time; t += 0.1) {
     const { speed: airspeed, turbo } = tape.engine(t)
     const speed = engineRPM(airspeed)
-    motor.frequency.linearRampToValueAtTime(47 + p.j * 13 + speed * 0.73 + (turbo ? 90 : 0), t)
+    motor.frequency.linearRampToValueAtTime((p.j === 4 ? 35 : 47 + p.j * 13) + speed * (p.j === 4 ? 0.51 : 0.73) + (turbo ? 90 : 0), t)
     level.gain.linearRampToValueAtTime((0.08 + speed / 975) * 0.48 * pref.engines, t)
     if (turbo && !burn) tone(t, 72, 315, 0.61, 0.12 * pref.engines, 'triangle')
     burn = turbo

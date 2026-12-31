@@ -159,7 +159,7 @@ def collar(x,y,z,r,profile,col,n=32):
  rows=[[(x+r*u*cos(t),y+r*u*sin(t),z+r*d) for u,d in profile] for t in [i*tau/n for i in range(n)]]
  m=len(profile)
  geo(sum(rows,[]),[(i*m+k,i*m+(k+1)%m,((i+1)%n)*m+(k+1)%m,((i+1)%n)*m+k) for i in range(n) for k in range(m)],col,True)
-def rotor(x,y,z,r,sign):
+def rotor(x,y,z,r,sign,blade_material=None):
  # Physical curved vanes, with a stepped, pitched section rather than a flat decal.
  for i in range(13):
   rows=[]
@@ -168,7 +168,7 @@ def rotor(x,y,z,r,sign):
     a=tau*i/13+sign*(sweep+t*w)
     return (r*u*cos(a),r*u*sin(a),sign*r*d)
    rows.append([blade(0,-h),blade(.54,.01),blade(1,h),blade(.94,h-.019),blade(.5,-.012),blade(0,-h-.02)])
-  joinrings(rows,metal)
+  joinrings(rows,blade_material or metal)
  collar(0,0,0,r,[(.242,-.081),(.272,-.081),(.272,.081),(.242,.081)],metal,24)
  name='Rotor'+('Front' if sign<0 else 'Aft')+('L' if x<0 else 'R')
  finish(name)
@@ -301,8 +301,9 @@ def cockpit():
    path=[(.57*cos(k*pi/16),-.112+.605*sin(k*pi/16),-.62+.24*sin(k*pi/16)) for k in range(9)]
   elif j==1:path=[(.57,-.11,-.67),(.45,.24,-.55),(.24,.44,-.39),(0,.48,-.38)]
   elif j==2:path=[(.58,-.117,-.65),(.48,.29,-.59),(.39,.41,-.56),(0,.43,-.55)]
+  elif j==4:path=[(.58,-.119,-.68),(.513,.187,-.59),(.307,.394,-.499),(0,.394,-.499)]
   else:path=[(.57,-.11,-.42),(.485,.168,-.33),(.319,.39,-.28),(0,.51,-.24)]
-  for chain,width in [(path,[.021,.023,.034,.018][j]),([(.57,-.13,.4),(.415,.32,.36),(0,.485,.34)],.042)]:
+  for chain,width in [(path,[.021,.023,.034,.018,.029][j]),([(.57,-.13,.4),(.415,.32,.36),(0,.485,.34)],.042)]:
    for a,b in zip(chain,chain[1:]):
     edge((s*a[0],*a[1:]),(s*b[0],*b[1:]),width,carbon,8)
     edge((s*a[0],a[1],a[2]+width),(s*b[0],b[1],b[2]+width),width*.27,steel if j==2 else paint,6)
@@ -347,14 +348,20 @@ def cockpit():
   for k in range(10):
    y=-.433+.016*k
    edge((x-.026,y,-.642),(x+.026,y,-.642),.0035,steel,5)
-  path=[[(0,-.169),(.31,-.169),(.58,-.209)],[(0,-.18),(.29,-.154),(.58,-.223)],[(0,-.16),(.44,-.16),(.58,-.228)],[(.58*k/7,-.163-.063*(k/7)**2) for k in range(8)]][j]
+  path=[[(0,-.169),(.31,-.169),(.58,-.209)],[(0,-.18),(.29,-.154),(.58,-.223)],[(0,-.16),(.44,-.16),(.58,-.228)],[(.58*k/7,-.163-.063*(k/7)**2) for k in range(8)],[(0,-.135),(.15,-.135),(.211,-.174),(.44,-.174),(.58,-.217)]][j]
   for a,b in zip(path,path[1:]):
    for z,r,m in [(-.649,.023,leather),(-.626,.0035,paint)]:
     edge((s*a[0],a[1],z),(s*b[0],b[1],z),r,m,10)
+  if j==4:
+   for a,b in zip(path,path[1:]):
+    edge((s*a[0],a[1]-.014,-.623),(s*b[0],b[1]-.014,-.623),.007,paint,6)
+   for k in range(3):
+    x=s*(.30+.038*k)
+    edge((x,-.208,-.645),(x+.013*s,-.184,-.645),.008,paint,4)
   edge((s*.58,-.221,-.641),(s*.568,-.506,-.641),.009,paint,8)
   edge((s*.579,-.136,.05),(s*.579,-.136,-.58),.003,trim)
  plate(0,-.205,-.626,.296,.041,.034,carbon)
- label(['TT  /  ANDORINHA','VX  /  FALCAO','A-03  CONDOR','ARRAIA   IV'][j],0,-.205,-.625,.024,white,True)
+ label(['TT  /  ANDORINHA','VX  /  FALCAO','A-03  CONDOR','ARRAIA   IV','M-07   /   MARTELO'][j],0,-.205,-.625,.024,white,True)
  finish('Cabin'+str(j))
  # Floating controls retain the tracked pivots.
  edge((0,0,0),(0,.195,0),.017,metal,16)
@@ -377,20 +384,21 @@ def cockpit():
   edge((.076*s,.115,0),(.077*s,.115,0),.022,carbon,20)
   edge((.077*s,.115,0),(.078*s,.115,0),.007,metal,6)
  finish('Power')
-for j in range(4):
+for j in ([] if __name__ != "__main__" else [4] if "--martelo" in sys.argv else range(5)):
  for cabin in (False,True):
+  if j==4 and not cabin:continue # external mesh generated with tools/martelo.py
   if cabin and "--jets-only" in sys.argv:continue
   if not cabin and "--cabins-only" in sys.argv:continue
   B.ops.object.select_all(action='SELECT');B.ops.object.delete();B.ops.outliner.orphans_purge(do_recursive=True);reset();B.context.preferences.filepaths.save_version=0
-  paint=material("Enamel",['0967e3','ec2030','ffb414','00c0ac'][j],.26,.25)
-  trim=material("Flash",['25e6ff','ff9c16','ffda52','afff51'][j],.19,.27,.17)
+  paint=material("Enamel",['0967e3','ec2030','ffb414','00c0ac','f9a917'][j],.26,.25)
+  trim=material("Flash",['25e6ff','ff9c16','ffda52','afff51','ffe293'][j],.19,.27,.17)
   white=material("Ceramic","edf3fc",.22,.28)
   carbon=material("Carbon","1c2b40",.44,.32)
   black=material("Rubber","080f1c",.11,.49)
   steel=material("Gunmetal","485869",.71,.29)
   metal=material("Nickel","a1adbd",.81,.23)
-  signal=material("Signal",['68edff','ff9563','ffc356','5effdb'][j],0,.28,2.1)
-  glass=material("Visor",['153664','391737','343652','102b45'][j],.67,.105)
+  signal=material("Signal",['68edff','ff9563','ffc356','5effdb','62ecff'][j],0,.28,2.1)
+  glass=material("Visor",['153664','391737','343652','102b45','143877'][j],.67,.105)
   if cabin:
    leather=material("Leather","303c46",0,.67)
    tread=material("Tread","4c5964",.55,.52)

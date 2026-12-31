@@ -27,6 +27,7 @@ import { V, box, sphere, lit, mesh, loadBay, world, crown, group } from './world
 import {
   ships,
   jets,
+  tailNumbers,
   airframes,
   hp,
   max,
@@ -95,7 +96,7 @@ let pref = {
   gasAuto: true,
   veteran: false,
   scale: 1,
-  seat: [{}, {}, {}, {}],
+  seat: [],
   ...JSON.parse(localStorage.getItem(storage) || '{}'),
 }
 // Migrate the old assisted default once, keeping seats and all other preferences.
@@ -104,6 +105,7 @@ if (!pref.directFlight) {
   pref.free = true
   save()
 }
+pref.seat = jets.map((_, i) => pref.seat?.[i] || {})
 pref.arena = arenaId(pref.arena)
 let arenaBack = 'home',
   previewArena = 0
@@ -482,8 +484,8 @@ async function boot() {
     loadBay(loader),
     Promise.all(
       ['Jet', 'Cabin'].flatMap((n) =>
-        [0, 1, 2, 3].map(async (j) => {
-          const version = n === 'Cabin' && j !== 1 ? '0111' : n === 'Jet' ? '0160' : '0110'
+        jets.map(async (_, j) => {
+          const version = j === 4 ? '0210' : n === 'Cabin' && j !== 1 ? '0111' : n === 'Jet' ? '0160' : '0110'
           return (await loader.loadAsync('assets/' + n + j + '.glb?v=' + version)).scene
         }),
       ),
@@ -496,11 +498,11 @@ async function boot() {
   sky = world(scene, assets, mobile || /OculusBrowser|Quest|Android/i.test(navigator.userAgent))
   drawView = cinema(R, scene, cam)
   service = workshop(scene, assets)
-  model = all.slice(0, 4)
+  model = all.slice(0, jets.length)
   distant.push(...model.map(distantHull))
-  cab = all.slice(4)
-  all.forEach((root, i) => finishFleet(root, i >= 4))
-  for (let i = 0; i < 4; i++) {
+  cab = all.slice(jets.length)
+  all.forEach((root, i) => finishFleet(root, i >= jets.length))
+  for (let i = 0; i < jets.length; i++) {
     for (let [name, list] of [
       ['Grip', grips],
       ['Power', powers],
@@ -521,9 +523,9 @@ async function boot() {
     })
   }
   // Exterior visto pelo assento. Remove o canopy fechado e mantém as superfícies laterais.
-  for (let j = 0; j < 4; j++) {
+  for (let j = 0; j < jets.length; j++) {
     let visual = model[j].clone()
-    visual.position.set(0, -1.23, [1.52, 2.21, 1.9, 1.62][j])
+    visual.position.set(0, -1.23, [1.52, 2.21, 1.9, 1.62, 3.1][j])
     visual.traverse((m) => {
       if (!m.isMesh || m.userData.hinge || m.userData.fan) return
       let geo = m.geometry.clone(),
@@ -551,7 +553,7 @@ async function boot() {
     .catch(() => {})
 }
 function select(j) {
-  pref.j = (j + 4) % 4
+  pref.j = (j + jets.length) % jets.length
   save()
   showcase.clear()
   showcase.add(model[pref.j].clone())
@@ -667,6 +669,7 @@ function join(id, session) {
         shared,
         mode,
         battle: 1,
+        fleet: jets.length,
         veteran: !!pref.veteran,
         arena: pref.arena,
         name: pilotName,
@@ -1175,10 +1178,10 @@ function hangarPanel() {
     j = pref.j
   rect(0, 0, 448, 720, '#071927f8')
   rect(0, 0, 6, 720, gold)
-  txt('T W I N   T A I L S    /    0' + (j + 1), l, 31, 16, cyan)
+  txt('T W I N   T A I L S    /    ' + tailNumbers[j], l, 31, 16, cyan)
   txt('HANGAR', l, 82, 55, white, 'left', 'italic 900')
   jets.forEach((name, i) =>
-    btn('0' + (i + 1) + '     ' + name, l, 128 + i * 55, 406, 48, () => select(i), i === j),
+    btn(tailNumbers[i] + '     ' + name, l, 117 + i * 47, 406, 42, () => select(i), i === j),
   )
   for (const [i, n] of ['KM/H', 'CASCO', 'ROLAGEM'].entries()) {
     txt(n, l + i * 138, 370, 15, muted)
@@ -1261,7 +1264,7 @@ function menu() {
     } else {
       txt('HANGAR', l, 122, 60, white, 'left', 'italic 900')
       jets.forEach((n, j) =>
-        btn('0' + (j + 1) + '    ' + n, l, 190 + j * 72, 339, 61, () => select(j), j === pref.j),
+        btn(tailNumbers[j] + '    ' + n, l, 174 + j * 65, 339, 56, () => select(j), j === pref.j),
       )
       btn('Experimentar cabine', l, 510, 339, 56, () => {
         back = 'jets'
@@ -1276,8 +1279,8 @@ function menu() {
     rect(r - 485, 549, 485, 132, '#061a2bee')
     rect(r - 485, 549, 5, 132, gold)
     let j = pref.j
-    txt('0' + (j + 1) + '   /   ' + jets[j].toUpperCase(), r - 459, 582, 28, white, 'left', 'italic 900')
-    txt(['AGILIDADE', 'INTERCEPTAÇÃO', 'RESISTÊNCIA', 'EQUILÍBRIO'][j], r - 20, 582, 15, cyan, 'right')
+    txt(tailNumbers[j] + '   /   ' + jets[j].toUpperCase(), r - 459, 582, 28, white, 'left', 'italic 900')
+    txt(['AGILIDADE', 'INTERCEPTAÇÃO', 'RESISTÊNCIA', 'EQUILÍBRIO', 'ASSALTO'][j], r - 20, 582, 15, cyan, 'right')
     ;['KM/H', 'CASCO', 'ROLAGEM'].forEach((v, i) => {
       let x = r - 458 + i * 150
       txt(v, x, 620, 14, muted)
@@ -1285,7 +1288,7 @@ function menu() {
     })
     if (!vr) {
       rect(r - 177, 35, 177, 35, '#071c2ddd')
-      txt('ALFA     /     0.20.5', r - 88, 53, 16, white, 'center')
+      txt('ALFA     /     0.21.0', r - 88, 53, 16, white, 'center')
     }
     return
   }
@@ -2221,8 +2224,8 @@ let nextDash = 0
 function drawDash(p) {
   g = dash.x
   let j = p.j,
-    accent = ['#72dbff', '#ff654a', '#ffd04b', '#38fdd2'][j],
-    screen = ['#081c32', '#210e1a', '#18160c', '#021e22'][j]
+    accent = ['#72dbff', '#ff654a', '#ffd04b', '#38fdd2', '#ffca44'][j],
+    screen = ['#081c32', '#210e1a', '#18160c', '#021e22', '#081620'][j]
   rect(0, 0, 960, 248, screen)
   const rx = 480,
     ry = 124
@@ -3171,8 +3174,8 @@ function frame() {
   if (display) {
     rig.position.copy(exploring ? walk.position : new V(0, 125.55, 3214))
     rig.rotation.set(vr ? 0 : -0.12, exploring ? walk.yaw : 0, 0)
-    showcase.position.set(vr ? 3.4 : 4.45, 123.45, 3200)
-    showcase.scale.setScalar([1, 0.874, 0.875, 0.91][pref.j])
+    showcase.position.set(vr ? 3.4 : 4.45, pref.j === 4 ? 123.79 : 123.45, 3200)
+    showcase.scale.setScalar([1, 0.874, 0.875, 0.91, 0.846][pref.j])
     showcase.rotation.set(
       vr ? 0 : -0.06,
       2.21 + preview + (vr ? 0 : 0.11 * Math.sin(tm * 0.33)),
@@ -3188,7 +3191,7 @@ function frame() {
     showcase.position
       .copy(rig.position)
       .add(new V(vr ? 3.45 : 4.38, vr ? 0 : 0.39, vr ? -16 : -13.78).applyQuaternion(rig.quaternion))
-    showcase.scale.setScalar([1, 0.874, 0.875, 0.91][pref.j])
+    showcase.scale.setScalar([1, 0.874, 0.875, 0.91, 0.846][pref.j])
     showcase.rotation.set(-0.47, 2.21 + preview + 0.11 * Math.sin(tm * 0.33), 0.39, 'YXZ')
   } else {
     let v = (rep && vr) || replay?.skip ? { ...here, ...spawn(me), q: null, pitch: 0, bank: 0 } : here

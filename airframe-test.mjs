@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { Quaternion, Vector3 } from 'three'
 import { airframes } from './sim.js'
 import { actuators, pose, checkSurfaces } from './controls-airframe.js'
-for (let j = 0; j < 4; j++) {
+for (let j = 0; j < airframes.length; j++) {
   const file = readFileSync('assets/Jet' + j + '.glb')
   const { scene } = await new GLTFLoader().parseAsync(
     file.buffer.slice(file.byteOffset, file.byteOffset + file.length),
@@ -25,7 +25,7 @@ for (let j = 0; j < 4; j++) {
   assert.equal(copy.getObjectByName('RudderR').quaternion.y, 0)
   for (let i = 1; i <= 120; i++) pose(scene, drive(q, 190, -1 + i / 60, { roll: 0, pitch: 1, yaw: 0 }))
   const fans = scene.children.filter((o) => o.userData.fan)
-  assert.equal(fans.length, [1, 2, 4, 2][j])
+  assert.equal(fans.length, [1, 2, 4, 2, 2][j])
   for (const fan of fans) {
     assert.ok(Math.abs(fan.quaternion.z) > 0.01)
     if (fan.name.startsWith('RotorAft')) {
@@ -53,4 +53,4 @@ for (let j = 0; j < 4; j++) {
   assert.ok(other(q, 170, 0.04).bank > 0)
   assert.equal(other(q, 170, -1).bank, 0)
 }
-console.log('4 jets • hinge axes, roll, pitch, yaw, flap speed, replay seek and clone isolation OK')
+console.log('5 jets • hinge axes, roll, pitch, yaw, flap speed, replay seek and clone isolation OK')
