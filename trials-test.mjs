@@ -47,26 +47,30 @@ for (const course of [0, 1, 2].flatMap(circuit)) {
       p = s.planes[0],
       r = s.trial
     const capture = recorder(course, j)
-    let mid
+    let mid,
+      score = 0
     while (!r.done && s.time < 200) {
       const g = course.gates[r.index],
         v = vec(g)
           .sub(p)
           .addScaledVector({ x: p.wx, y: p.wy, z: p.wz }, (-1.15 * dist(g, p)) / Math.max(68, p.speed))
           .applyQuaternion(rot(p).invert())
+      const prior = vec(p),
+        gateIndex = r.index
       raceStep(s, {
         free: true,
-        gas: 1,
+        gas: ([215, 255, 185, 220][j] * 3.6) / 1700,
         yaw: clamp(6 * Math.atan2(v.x, -v.z)),
         pitch: clamp(6 * Math.atan2(v.y, Math.hypot(v.x, v.z))),
       })
+      if (r.index > gateIndex) score += crossing(g, prior, p).distance <= g.radius * 0.35 ? 150 : 100
       capture.sample(s)
-      if (Math.abs(s.time - 4) < 1e-6) mid = { pos: vec(p), q: rot(p) }
+      if (Math.abs(s.time - 4) < 1e-6) mid = { speed: p.speed, pos: vec(p), q: rot(p) }
     }
     assert.equal(r.index, course.gates.length)
     assert.ok(r.stars > 0)
     if (j === 1) assert.equal(r.stars, 3)
-    assert.equal(r.points, 150 * r.index + Math.round(10 * (course.targets[2] - r.time)))
+    assert.equal(r.points, score + Math.round(10 * (course.targets[2] - r.time)))
     assert.equal(s.king, -1)
     const before = readGhost(course)
     const saved = saveGhost(course, capture.finish(r.time))
@@ -82,7 +86,7 @@ for (const course of [0, 1, 2].flatMap(circuit)) {
       assert.ok(pos.distanceTo(mid.pos) < 0.1)
       assert.ok(q.angleTo(mid.q) < 0.001)
       sampleGhost(run, 4.025, pos, q)
-      assert.ok(pos.distanceTo(mid.pos) > 1 && pos.distanceTo(mid.pos) < 10)
+      assert.ok(Math.abs(pos.distanceTo(mid.pos) - mid.speed * 0.025) < 0.5)
     }
   }
 }

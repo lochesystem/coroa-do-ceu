@@ -11,6 +11,7 @@ export const fleetDynamics = [
 const G = 9.80665,
   rho = 1.225,
   limit = MathUtils.clamp
+export const topSpeed = 1700 / 3.6
 export const motion = (p) => (p.vx == null ? null : new V(p.vx, p.vy, p.vz))
 export function storeVelocity(p, v) {
   p.vx = v.x
@@ -71,7 +72,13 @@ export function advanceAir(p, c, dt, attitude, authority, desired, burn) {
   // Automatic speed governor with finite thrust and airbrake. The governor
   // compensates only straight-flight drag. Gravity and manoeuvring cost energy.
   const cruise = qS * (0.023 + Math.min(1.5, base * 5.4) ** 2 / (Math.PI * aspect * 0.8))
-  const thrust = limit((desired - speed) * (burn ? 1.55 : 0.34) + cruise, -30, burn ? 152 : accel)
+  const fast = limit((Math.max(desired, speed) - 255) / 120, 0, 1)
+  const overspeed = speed > topSpeed + 1
+  const gain = burn ? 6 : overspeed ? 4 : 0.34 + fast * 1.65
+  const low = limit((desired - speed) * 0.34 + cruise, -30, accel)
+  const high =
+    cruise + limit((desired - speed) * gain, overspeed ? -680 : -110, burn ? 900 : accel * (1 + fast * 1.25))
+  const thrust = low + fast * (high - low)
   const normal = up.multiplyScalar(lift).addScaledVector(right, qS * cy)
   normal.y -= G
   const parallel = normal.dot(path)

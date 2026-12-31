@@ -1,3 +1,4 @@
+export const engineRPM = speed => Math.min(360, speed * 0.5 + Math.min(55, speed * 0.4))
 let boosting = false
 let ac,
   music,
@@ -91,9 +92,10 @@ export function audio(p, s, c, volume, effects, engines = 0.3) {
     fx(72, 315, 0.61, 0.24, 'triangle', 0, true)
   }
   boosting = burn
-  mg.gain.setTargetAtTime(p && !p.dead ? 0.08 + p.speed / 975 : 0, t, 0.1)
+  const rpm = p ? engineRPM(p.speed) : 0
+  mg.gain.setTargetAtTime(p && !p.dead ? 0.08 + rpm / 975 : 0, t, 0.1)
   if (p) {
-    motor.frequency.setTargetAtTime(47 + p.j * 13 + p.speed * 0.73 + (burn ? 90 : 0), t, 0.09)
+    motor.frequency.setTargetAtTime(47 + p.j * 13 + rpm * 0.73 + (burn ? 90 : 0), t, 0.09)
     if (c.fire && !p.hot && !p.dead && t > shot && s.time > 0) {
       shot = t + 0.065
       fx(1800, 170, 0.14, 0.68, 'noise')

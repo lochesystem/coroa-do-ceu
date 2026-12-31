@@ -113,7 +113,7 @@ export function flightLink() {
       if (a.q || p.q || p.bot) orient(p, rot(p).slerp(rot(a), gain))
     }
     for (const shot of s.shots) {
-      drift(shot, shot.v, (age - (shot.drawAge || 0)) * (shot.m ? 430 : 900))
+      drift(shot, shot.v, (age - (shot.drawAge || 0)) * (shot.speed ?? (shot.m ? 430 : 900)))
       shot.drawAge = age
     }
   }

@@ -1,16 +1,18 @@
 import { allied, alive, range, radius, resolve } from './battle.js'
 import { wind, wakeStrength, obscured } from './weather.js'
-import { advanceAir, motion, storeVelocity } from './aero.js'
+import { topSpeed, advanceAir, motion, storeVelocity } from './aero.js'
 import { arenaId, altitude } from './arenas.js'
 import { fleetAt } from './patrol.js'
 import { Vector3 as V, Quaternion, Euler } from 'three'
 export const jets = ['Andorinha', 'Falcão', 'Condor', 'Arraia'],
   hp = [85, 95, 130, 105],
-  max = [215, 255, 185, 220],
+  max = jets.map(() => topSpeed),
   roll = [155, 115, 85, 125],
   items = ['Míssil', 'Escudo', 'Impulso', 'Reparo', 'Flares'],
   colors = [0x1f83dd, 0xf7462a, 0xffb720, 0x00c2aa],
   names = ['Vega', 'Falésia', 'Brisa', 'Ícaro', 'Lua', 'Raio', 'Nimbo', 'Trovão']
+const tactical = [215, 255, 185, 220]
+export const shotSpeed = (speed, missile = false) => (missile ? 650 : 900) + Math.max(0, speed - 220)
 export const clamp = (x, l = -1, h = 1) => Math.max(l, Math.min(h, x)),
   tau = Math.PI * 2,
   wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x)),
@@ -503,7 +505,7 @@ function ai(s, p, fleet) {
     p.focusDeaths = b.deaths
     p.reactAt = s.time + 0.55 + 0.08 * (p.i % 4)
   } else if (!casual) p.focusId = -1
-  if (!king && b.speed) v.addScaledVector(groundVelocity(b), ((casual ? 0.68 : 1) * d) / 900)
+  if (!king && b.speed) v.addScaledVector(groundVelocity(b), ((casual ? 0.68 : 1) * d) / shotSpeed(p.speed))
   let e = wrap(Math.atan2(-v.x, -v.z) - p.yaw),
     pitch = Math.atan2(v.y, Math.hypot(v.x, v.z))
   for (let i = 1; i <= 5; i++) {
@@ -521,7 +523,7 @@ function ai(s, p, fleet) {
     Math.sin(s.time * 3 + p.i * 8) > (s.mode === 'last' ? (casual ? 0.94 : 0.84) : casual ? 0.79 : 0.05) &&
     !obscured(p, b, s.time, s.arena)
   return {
-    gas: king ? 0.98 : 0.84 + 0.15 * Math.cos(p.i * 3),
+    gas: ((king ? 0.98 : 0.84 + 0.15 * Math.cos(p.i * 3)) * tactical[p.j]) / max[p.j],
     pitch: clamp((pitch - p.pitch) * 3),
     roll: clamp(-e * 1.4),
     yaw: clamp(-e * 2),
@@ -639,7 +641,7 @@ export function move(p, c, dt) {
   else p.nitro = Math.min(1, p.nitro + dt / 8)
   const burn = p.turbo || p.boost > 0
   let rate = roll[j] / 135,
-    desired = burn ? max[j] + (p.boost ? 120 : 103) : clamp(c.gas || 0, 0, 1) * max[j]
+    desired = burn ? 3 * max[j] : clamp(c.gas || 0, 0, 1) * max[j]
   if (!p.bot && (p.q || p.speed >= 68 || Math.abs(p.y - 124) > 0.01)) {
     orient(p, advanceAir(p, c, dt, rot(p), (roll[j] * Math.PI) / 180, desired, burn))
   } else {
@@ -678,8 +680,9 @@ export function move(p, c, dt) {
     len = pos.length(),
     n = pos.clone().normalize(),
     out = n.dot(path)
-  if (len > 3550 && out > 0) {
-    let u = clamp((len - 3550) / 430, 0, 1)
+  const margin = Math.max(430, p.speed * 0.85)
+  if (len > 3980 - margin && out > 0) {
+    let u = clamp((len - 3980 + margin) / margin, 0, 1)
     p.yaw = wrap(p.yaw + clamp(wrap(Math.atan2(pos.x, pos.z) - p.yaw)) * dt * u * 3)
     if (p.bot || p.y > 2800) p.pitch += clamp(-Math.asin(n.y) * 0.3 - p.pitch) * dt * u * 2
     if (p.q) {
@@ -706,6 +709,8 @@ export function step(s, cmd, dt = 1 / 60) {
   let cap = 1e9,
     who = -1
   if (s.king < 0 && s.time - s.drop > 15) s.crown = center()
+  const previous = []
+  const existing = s.shots.length
   const leaders = s.planes
     .filter((p) => !p.out && !p.dead && p.speed > 90)
     .map((p) => ({ i: p.i, x: p.x, y: p.y, z: p.z, f: track(p) }))
@@ -726,6 +731,7 @@ export function step(s, cmd, dt = 1 / 60) {
     let c = p.bot ? ai(s, p, fleet) : cmd[p.i] || {},
       prev = vec(p),
       before = rot(p)
+    previous[p.i] = prev
     p.weatherTime = s.time - dt
     p.region = s.arena
     p.wake = wakeStrength(p, leaders)
@@ -748,7 +754,7 @@ export function step(s, cmd, dt = 1 / 60) {
     if (!p.protect) {
       if (!s.mode && s.king < 0) {
         let f = vec(p).sub(prev),
-          g = prev.sub(s.crown),
+          g = prev.clone().sub(s.crown),
           l = f.lengthSq(),
           b = f.dot(g),
           disc = b * b - l * (g.lengthSq() - 625)
@@ -831,7 +837,15 @@ export function step(s, cmd, dt = 1 / 60) {
     if (m || gun) {
       let pos = vec(p).addScaledVector(f, airframes[p.j].nose + 0.35)
       if (!m) pos.add(new V((p.fired % 2 ? 1 : -1) * airframes[p.j].gun, -0.25, 0).applyQuaternion(rot(p)))
-      let shot = { ...pos, v: f, k: p.i, life: m ? 6 : 1.23, target: m ? p.target : -1, m: !!m }
+      let shot = {
+        ...pos,
+        speed: shotSpeed(p.speed, m),
+        v: f,
+        k: p.i,
+        life: m ? 6 : 1.23,
+        target: m ? p.target : -1,
+        m: !!m,
+      }
       s.shots.push(shot)
       p.fired++
       if (m) {
@@ -850,14 +864,14 @@ export function step(s, cmd, dt = 1 / 60) {
     if (!c.fire || p.hot) p.heat = Math.max(0, p.heat - dt * 0.4)
   }
   if (who >= 0 && s.king < 0 && !s.planes[who].dead) crown(s, who)
-  s.shots = s.shots.filter((m) => {
+  s.shots = s.shots.filter((m, index) => {
     let q = s.planes[m.target]
     if (q && !q.dead && !q.out) {
       let v = vec(q).sub(m).normalize()
       if (v.dot(m.v) < -0.1 || !clear(m, q, fleet, s.arena)) m.target = -1
       else m.v.lerp(v, dt * 4).normalize()
     }
-    let d = (m.m ? 430 : 900) * dt,
+    let d = (m.speed ?? (m.m ? 430 : 900)) * dt,
       a = vec(m),
       b = a.clone().addScaledVector(m.v, d)
     if (solid(b, fleet, s.arena) || !clear(a, b, fleet, s.arena) || b.length() > 4000) return false
@@ -865,9 +879,12 @@ export function step(s, cmd, dt = 1 / 60) {
       near = Infinity
     for (let p of s.planes)
       if (!p.dead && !p.out && !p.protect && p.i !== m.k && !allied(s, p, s.planes[m.k])) {
-        let v = vec(p).sub(a),
-          k = clamp(v.dot(m.v), 0, d)
-        if (k < near && v.addScaledVector(m.v, -k).lengthSq() < (m.m ? 400 : 144)) {
+        // Sweep in the target frame. New shots originate after movement.
+        const start = index < existing && previous[p.i] ? previous[p.i] : vec(p)
+        const v = start.clone().sub(a)
+        const relative = b.clone().sub(a).sub(vec(p).sub(start))
+        const k = clamp(v.dot(relative) / (relative.lengthSq() || 1), 0, 1)
+        if (k < near && v.addScaledVector(relative, -k).lengthSq() < (m.m ? 400 : 144)) {
           victim = p
           near = k
         }

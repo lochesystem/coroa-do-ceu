@@ -49,6 +49,7 @@ import {
   tau,
   ground,
   spawn,
+  shotSpeed,
 } from './sim.js'
 import { init, audio, fx } from './audio.js'
 const pilotAssist = pursuit()
@@ -626,6 +627,7 @@ function launch(online = false, training = false, course = null) {
     }
   }
   if (fly() && online) return
+  lastScore = ''
   nav('fly')
   gas = pref.gasAuto ? 0.84 : 0
   acc = lastSeq = 0
@@ -1269,7 +1271,7 @@ function menu() {
     })
     if (!vr) {
       rect(r - 177, 35, 177, 35, '#071c2ddd')
-      txt('ALFA     /     0.20.2', r - 88, 53, 16, white, 'center')
+      txt('ALFA     /     0.20.4', r - 88, 53, 16, white, 'center')
     }
     return
   }
@@ -2323,6 +2325,66 @@ function visualCloud(p, a, t, arena) {
   }
   return entry.value
 }
+// Keep contrast over bright clouds without painting opaque tiles on the glass.
+function glassLabel(text, x, y, size, color, align = 'center') {
+  g.font = '800 ' + size + 'px Arial'
+  g.textAlign = align
+  g.textBaseline = 'middle'
+  g.strokeStyle = '#03121edb'
+  g.lineWidth = 3
+  g.lineJoin = 'round'
+  g.strokeText(text, x, y)
+  g.fillStyle = color
+  g.fillText(text, x, y)
+}
+let lastScore = '',
+  scoreUntil = 0
+function glassScore(p, msg) {
+  const squad = s.mode === 'squad',
+    team = s.teams?.[me]
+  const score = squad ? s.points.join('/') : s.mode === 'last' ? s.planes.filter(alive).length : s.king
+  if (score !== lastScore) {
+    lastScore = score
+    scoreUntil = tm + 2.2
+  }
+  const emphasis = Math.max(
+    clamp((scoreUntil - tm) * 2, 0, 1),
+    clamp(3 - p.age, 0, 1),
+    clamp(11 - s.left, 0, 1),
+  )
+  g.save()
+  g.globalAlpha = 0.26 + 0.34 * emphasis
+  rect(X - 224, 9, 448, 40, ink)
+  g.globalAlpha = 0.89 + 0.11 * emphasis
+  if (squad) {
+    for (const t of [team, 1 - team]) {
+      const self = t === team,
+        x = X + (self ? -213 : 63),
+        color = teamInk[t]
+      glassLabel((self ? 'VOCÊ • ' : '') + teamNames[t].toUpperCase(), x, 26, self ? 16 : 17, color, 'left')
+      glassLabel(s.points[t], x + (self ? 175 : 149), 26, 21, white, 'right')
+      let i = 0
+      for (const q of s.planes)
+        if (s.teams[q.i] === t) {
+          rect(x + i * 32, 41, 27, 3, alive(q) ? color : '#041526aa')
+          i++
+        }
+    }
+    glassLabel(fmt(s.left), X + 5, 29, 23, s.left <= 10 ? gold : white)
+  } else {
+    glassLabel(
+      s.mode === 'last' ? score + ' NO AR  /  ' + Math.ceil(s.radius) + ' m' : msg,
+      X - 191,
+      29,
+      20,
+      s.mode === 'last' ? cyan : gold,
+      'left',
+    )
+    glassLabel(fmt(s.left), X + 191, 29, 23, white, 'right')
+    if (s.mode === 'last') rect(X - 224, 47, (448 * s.radius) / 4000, 2, gold)
+  }
+  g.restore()
+}
 function combat(p, inside) {
   if (s.trial) return raceHUD(p, inside)
   let own = s.king === me,
@@ -2393,28 +2455,32 @@ function combat(p, inside) {
     g.restore()
   }
   let msg = own ? 'VOCÊ É O REI' : s.king < 0 ? 'COROA LIVRE' : goal.name.toUpperCase()
-  rect(X - 189, 18, 378, 56, '#041b2ce6')
-  if (s.mode === 'squad') {
-    const team = s.teams[me]
-    for (const [slot, t] of [team, 1 - team].entries()) {
-      const x = X - 175 + slot * 121
-      if (!slot) rect(x - 7, 22, 115, 48, teamInk[t])
-      const inkTeam = slot ? teamInk[t] : ink
-      txt(slot ? 'RIVAL' : 'SEU TIME', x, 32, 13, inkTeam)
-      txt(teamNames[t].toUpperCase(), x, 49, 16, inkTeam)
-      txt(s.points[t], x + 100, 43, 19, inkTeam, 'right')
-      let index = 0
-      for (const q of s.planes)
-        if (s.teams[q.i] === t) {
-          rect(x + index * 25, 61, 21, 4, alive(q) ? inkTeam : slot ? '#546271' : '#ffffff55')
-          index++
-        }
-    }
-  } else if (s.mode === 'last') {
-    txt(s.planes.filter(alive).length + ' NO AR  /  ' + Math.ceil(s.radius) + ' m', X - 171, 47, 21, cyan)
-    rect(X - 189, 71, (378 * s.radius) / 4000, 3, gold)
-  } else txt(msg, X - 173, 47, 22, gold)
-  txt(fmt(s.left), X + 167, 47, 30, white, 'right')
+  const visor = inside && vr
+  if (visor) glassScore(p, msg)
+  else {
+    rect(X - 189, 18, 378, 56, '#041b2ce6')
+    if (s.mode === 'squad') {
+      const team = s.teams[me]
+      for (const [slot, t] of [team, 1 - team].entries()) {
+        const x = X - 175 + slot * 121
+        if (!slot) rect(x - 7, 22, 115, 48, teamInk[t])
+        const inkTeam = slot ? teamInk[t] : ink
+        txt(slot ? 'RIVAL' : 'SEU TIME', x, 32, 13, inkTeam)
+        txt(teamNames[t].toUpperCase(), x, 49, 16, inkTeam)
+        txt(s.points[t], x + 100, 43, 19, inkTeam, 'right')
+        let index = 0
+        for (const q of s.planes)
+          if (s.teams[q.i] === t) {
+            rect(x + index * 25, 61, 21, 4, alive(q) ? inkTeam : slot ? '#546271' : '#ffffff55')
+            index++
+          }
+      }
+    } else if (s.mode === 'last') {
+      txt(s.planes.filter(alive).length + ' NO AR  /  ' + Math.ceil(s.radius) + ' m', X - 171, 47, 21, cyan)
+      rect(X - 189, 71, (378 * s.radius) / 4000, 3, gold)
+    } else txt(msg, X - 173, 47, 22, gold)
+    txt(fmt(s.left), X + 167, 47, 30, white, 'right')
+  }
   const tracked = s.planes[pilotAssist.id]
   let marker = (a, k, label) => {
     if (!k && a.j != null && visualCloud(p, a, s.time, s.arena)) return
@@ -2514,7 +2580,7 @@ function combat(p, inside) {
     if (target && !visualCloud(p, target, s.time, s.arena)) {
       let future = vec(target)
         .sub(p)
-        .addScaledVector(groundVelocity(target), dist(target, p) / 900)
+        .addScaledVector(groundVelocity(target), dist(target, p) / shotSpeed(p.speed))
         .applyQuaternion(rot(p).invert())
       if (!inside) future.sub(cam.position).applyQuaternion(cam.quaternion.clone().invert())
       let f = inside ? 994 : H / (2 * Math.tan((cam.fov * Math.PI) / 360))
@@ -2570,6 +2636,18 @@ function combat(p, inside) {
     [X - 143, useKey, equipment, p.item > 0],
     [X + 143, missileKey(), missile, !!p.miss],
   ]) {
+    if (visor) {
+      if (loaded) {
+        g.save()
+        const text = key + '  •  ' + value
+        g.font = '800 18px Arial'
+        const width = g.measureText(text).width + 26
+        rect(x - width / 2, row - 16, width, 32, '#03172948')
+        glassLabel(text, x, row, 18, x < X ? cyan : gold)
+        g.restore()
+      }
+      continue
+    }
     const color = loaded ? (x < X ? cyan : gold) : muted
     rect(x - 139, row - 22, 278, 44, '#031729ec')
     rect(x - 139, row - 22, 4, 44, color)
@@ -2577,26 +2655,44 @@ function combat(p, inside) {
   }
   if (!inside) {
     if (pref.third) {
-      rect(19, 21, 245, 103, '#061929dc')
+      rect(19, 21, 272, 103, '#061929dc')
       txt(Math.round(p.speed * 3.6) + ' km/h', 35, 49, 26)
-      txt(Math.round(p.hp) + ' HP', 248, 49, 21, cyan, 'right')
+      txt(Math.round(p.hp) + ' HP', 275, 49, 21, cyan, 'right')
       txt('ALT ' + Math.round(p.y) + ' m', 35, 85, 19, muted)
-      txt('POT ' + Math.round(gas * 100) + '%', 248, 85, 19, white, 'right')
-      rect(35, 105, p.heat * 214, 6, gold)
+      txt('POT ' + Math.round(gas * 100) + '%', 275, 85, 19, white, 'right')
+      rect(35, 105, p.heat * 241, 6, gold)
     }
   }
   const fuel = clamp(p.nitro ?? 1, 0, 1),
     tint = p.turbo ? gold : cyan
   const bx = inside ? X - 120 : 30,
     by = inside ? 486 : pref.third ? 150 : 54
-  rect(bx - 10, by - 18, 234, 36, '#051b30dd')
-  txt(p.turbo ? 'TURBO' : p.exhausted ? 'SOLTE' : 'NITRO', bx, by, 17, tint)
-  rect(bx + 72, by - 4, 143, 8, '#375267')
-  rect(bx + 72, by - 4, 143 * fuel, 8, tint)
+  if (visor) {
+    // The physical instrument already displays the reservoir at all times.
+    if (p.turbo || p.exhausted || fuel < 0.999) {
+      g.save()
+      rect(X - 80, by - 3, 160, 6, '#04152680')
+      rect(X - 80, by - 3, 160 * fuel, 6, tint)
+      if (p.exhausted) glassLabel('SOLTE', X, by - 17, 16, gold)
+      g.restore()
+    }
+  } else {
+    rect(bx - 10, by - 18, 234, 36, '#051b30dd')
+    txt(p.turbo ? 'TURBO' : p.exhausted ? 'SOLTE' : 'NITRO', bx, by, 17, tint)
+    rect(bx + 72, by - 4, 143, 8, '#375267')
+    rect(bx + 72, by - 4, 143 * fuel, 8, tint)
+  }
   if (s.mode === 'squad' && (s.time < 1 || p.age < 2.5)) {
     const team = s.teams[me]
-    rect(X - 194, Y - 168, 388, 48, teamInk[team])
-    txt('VOCÊ É DO TIME ' + teamNames[team].toUpperCase(), X, Y - 144, 23, ink, 'center')
+    if (visor) {
+      g.save()
+      g.globalAlpha = clamp((2.5 - p.age) * 1.6, 0, 1)
+      glassLabel('VOCÊ É DO TIME ' + teamNames[team].toUpperCase(), X, Y - 144, 23, teamInk[team])
+      g.restore()
+    } else {
+      rect(X - 194, Y - 168, 388, 48, teamInk[team])
+      txt('VOCÊ É DO TIME ' + teamNames[team].toUpperCase(), X, Y - 144, 23, ink, 'center')
+    }
   }
   if (s.time < 1) {
     txt(s.time < 0 ? Math.ceil(-s.time) : 'VÁ', X, Y - 90, 62, gold, 'center')

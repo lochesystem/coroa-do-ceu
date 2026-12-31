@@ -116,7 +116,7 @@ export function ordnance(scene, model, bloom) {
         }
       } else {
         if (distance < 4) continue
-        const len = Math.min(19, Math.max(1, (1.23 - m.life) * 900), distance * 0.64)
+        const len = Math.min(19, Math.max(1, (1.23 - m.life) * (m.speed ?? 900)), distance * 0.64)
         const radius = Math.min(0.27, 0.072 + distance * 0.00115)
         streak(pos, d, radius, len)
         glow(pos, radius * 11, eye)

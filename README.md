@@ -1,9 +1,19 @@
 # Coroa do Céu • Twin Tails
-### Alfa 0.20.2
+### Alfa 0.20.4
 
-[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.20.2) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
+[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.20.4) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
 
 Dispute uma única coroa na Baía da Coroa. Decole, atravesse o marcador dourado e sobreviva por cinco minutos. O piloto que acertar o tiro fatal fica com a coroa. O tempo reinicia a cada transferência, exceto quando a sala escolhe **Tempo herdado**. Em caso de colisão fatal a coroa fica livre. Quem cai vê a cena por fora e volta à garagem em cinco segundos.
+
+## Velocidade • 0.20.4
+
+As quatro aeronaves chegam a 1.700 km/h em voo nivelado com a potência em 100%. Nitro e Impulso elevam a meta a 5.100 km/h sem acumular. A aceleração e a rolagem variam por modelo. A saída automática usa 84%. Reduza a potência antes das curvas fechadas. Os bots conservam o ritmo anterior de combate.
+
+Rode `node speed-test.mjs` para verificar aceleração, frenagem, tiros e colisões na ponte.
+
+## HUD de cabine em VR • 0.20.3
+
+O fundo do placar passa de 60% a 26% de opacidade em voo. Volta a ganhar contraste na decolagem, ao mudar o placar e nos segundos finais. No Esquadrão, VOCÊ identifica a equipe à esquerda. Os avisos de equipamento aparecem no visor apenas com o item disponível. O instrumento físico continua indicando a reserva de nitro.
 
 ## Visibilidade • 0.20.2
 

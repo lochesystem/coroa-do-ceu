@@ -69,7 +69,10 @@ function elevation(id, x, z) {
   // Keep a clear runway along all eight departure headings and open water under the crown.
   const nearest = (Math.round((Math.atan2(x, z) * 4) / Math.PI) * Math.PI) / 4
   const lane = Math.abs(x * Math.cos(nearest) - z * Math.sin(nearest))
-  const apron = smooth((r - 1630) / 650) * (1 - smooth((lane - 120) / 450))
+  const apron = Math.max(
+    smooth((r - 1630) / 650) * (1 - smooth((lane - 120) / 450)),
+    0.83 * (1 - smooth((lane - 40) / 260)),
+  )
   return Math.max(-95, (h + 65) * smooth((2840 - r) / 450) * smooth((r - 280) / 350) * (1 - apron) - 65)
 }
 export function terrainField(id) {
