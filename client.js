@@ -1,3 +1,4 @@
+import { drawQuest } from './quest-guide.js'
 import { distantHull, supplyMarks } from './flight-detail.js'
 import { teamInk, teamNames, rank, range, ruleName, allied, alive, watching, prepare } from './battle.js'
 import { squadShells } from './shells.js'
@@ -1196,6 +1197,19 @@ function hangarPanel() {
 }
 function menu() {
   buttons = []
+  if (vr && on('controls')) {
+    rect(0,0,W,H,'#061828fa')
+    txt('COMO PILOTAR',56,53,38,white,'left','italic 900')
+    txt(ws ? 'ONLINE   /   VOO EM ANDAMENTO' : s ? 'QUEST 3   /   PAUSA' : 'QUEST 3   /   HANGAR',1222,53,23,gold,'right')
+    line(56,91,1224,91,'#385267')
+    drawQuest(g,hands,pref)
+    line(56,557,1224,557,'#385267')
+    txt(s?.trial?'Percurso de aros   /   Armas e perseguição desativadas':'Míssil   /   A menos de 850 m, segure até TRAVADO e solte.',56,597,23,white)
+    txt(pref.tap?'Aproxime a mão e aperte a lateral para pegar ou soltar.':'Segure a lateral perto do manche ou da manete.',56,654,22,cyan)
+    rect(934,595,288,66,gold)
+    txt(back==='fly'?'Y    Retomar voo':'Y    Voltar',1078,628,25,ink,'center')
+    return
+  }
   if (vr && on('jets')) return hangarPanel()
   let grad = g.createLinearGradient(0, 0, W, 0)
   grad.addColorStop(0, '#041425fc')
@@ -1271,7 +1285,7 @@ function menu() {
     })
     if (!vr) {
       rect(r - 177, 35, 177, 35, '#071c2ddd')
-      txt('ALFA     /     0.20.4', r - 88, 53, 16, white, 'center')
+      txt('ALFA     /     0.20.5', r - 88, 53, 16, white, 'center')
     }
     return
   }
@@ -1420,7 +1434,7 @@ function menu() {
     action('Continuar', 0, resume, true)
     action('Ajustar assento', 1, () => nav('calibrate'))
     action('Opções', 2, () => nav('options'))
-    action('Controles', 3, () => nav('controls'))
+    action(vr ? 'Controles   /   Segure Y em voo' : 'Controles', 3, () => nav('controls'))
     if (s.trial) {
       action('Reiniciar no hangar', 4, () => startRace(chosen))
       action('Percursos', 5, () => races(chosen))
@@ -1520,17 +1534,7 @@ function menu() {
     btn('Controles', l + (vr ? 536 : 723), 619, vr ? 516 : 329, 55, () => nav('controls'), false, true)
   }
   if (on('controls')) {
-    let list = vr
-      ? [
-          'Grip perto do manche e da manete para pegar. Y abre o menu. X ativa o turbo.',
-          'Com retenção, aperte o grip novamente para soltar.',
-          'B persegue o rival à frente. B de novo ou mova o manche para cancelar.',
-          'Gatilho do manche dispara a metralhadora. O outro controla o míssil.',
-          'Míssil • segure a menos de 850 m até TRAVADO e solte para lançar.',
-          'A usa o utilitário. Segure B ao cruzar uma caixa para trocar o utilitário.',
-          'Para recentralizar, use o comando do Quest.',
-        ]
-      : [
+    const list = [
           'Mouse ou setas   /   inclinar e rolar      •      W S   /   potência      •      A D   /   leme',
           'Clique esquerdo   /   atirar      •      Direito   /   segurar para travar e soltar para lançar',
           'Espaço   /   utilitário      •      E   /   trocar caixa      •      V   /   câmera      •      Esc   /   menu',
@@ -1610,6 +1614,8 @@ function enterVR() {
       session.addEventListener('end', () => {
         inspect(false)
         rim.visible = false
+        guidePress = null
+        guideGuard = false
         vr = false
         cam.fov = 72
         cam.updateProjectionMatrix()
@@ -1672,12 +1678,54 @@ function recenter() {
 function pulse(h) {
   h.src?.gamepad?.hapticActuators?.[0]?.pulse?.(0.32, 55)
 }
+let guidePress = null, guideGuard = false
+function questShortcut(){
+  const left = hands.find(h => h.src?.handedness === 'left' && h.aim.visible)
+  const down = left?.src.gamepad?.buttons[5]?.pressed
+  if (on('controls') || guideGuard) {
+    const exit = on('controls') && down && guidePress === null
+    guidePress = down ? -1 : null
+    let busy = false
+    for (const h of hands) {
+      h.laser.visible = h.cursor.visible = false
+      const pad = h.src?.gamepad
+      if (!pad || !h.aim.visible) continue
+      h.buttons = pad.buttons.map(q => q.pressed)
+      if (pad.buttons[0]?.value > .2 || h.buttons[4] ||
+          (h.src.handedness === 'right' && h.buttons[5]) ||
+          Math.hypot(pad.axes[2],pad.axes[3]) > .25) busy = true
+    }
+    if (exit) {
+      pulse(left)
+      pause()
+      guideGuard = busy
+    } else if (guideGuard && !busy) guideGuard = false
+    return true
+  }
+  if (!down) {
+    const short = guidePress > 0 && left && fly()
+    guidePress = null
+    if (short) { pause(); return true }
+  } else if (fly() && !replay && !exploring) {
+    guidePress ??= left.buttons[5] ? -1 : performance.now()
+    if (guidePress > 0 && performance.now() - guidePress >= 600) {
+      guidePress = -1
+      back = 'fly'
+      nav('controls')
+      pulse(left)
+      for(const h of hands) h.laser.visible = h.cursor.visible = false
+      return true
+    }
+  }
+  return false
+}
 function vrInput(c, dt) {
   if (!vr) return
   if (recent && R.xr.getFrame()) {
     recent = false
     recenter()
   }
+  if (questShortcut()) return
   let hasTrigger = false
   let hovered = -1
   let lateral = 0,
@@ -1714,7 +1762,7 @@ function vrInput(c, dt) {
         turn = x
         height = y
       }
-    } else if (left && hit(5)) pause()
+    } else if (left && hit(5) && guidePress === null) pause()
     if (fly() && replay?.watch && left && hit(4)) switchView(-1)
     if (left && fly() && !replay) c.turbo = !!btns[4]
     const dock = on('jets')
@@ -3334,7 +3382,7 @@ function frame() {
       g.strokeRect(0, 0, W, H)
     }
   } else buttons = []
-  if (!film && tm < until && !replay) {
+  if (!film && tm < until && !replay && !on('controls')) {
     rect(X - 230, 509, 460, 45, '#081b2dfa')
     txt(note, X, 532, 21, gold, 'center')
   }

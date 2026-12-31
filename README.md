@@ -1,9 +1,15 @@
 # Coroa do Céu • Twin Tails
-### Alfa 0.20.4
+### Alfa 0.20.5
 
-[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.20.4) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
+[Jogar no navegador](https://lochesystem.github.io/coroa-do-ceu/?v=0.20.5) · [Servidor das salas](https://coroa-do-ceu.onrender.com/health)
 
 Dispute uma única coroa na Baía da Coroa. Decole, atravesse o marcador dourado e sobreviva por cinco minutos. O piloto que acertar o tiro fatal fica com a coroa. O tempo reinicia a cada transferência, exceto quando a sala escolhe **Tempo herdado**. Em caso de colisão fatal a coroa fica livre. Quem cai vê a cena por fora e volta à garagem em cinco segundos.
+
+## Guia interativo no Quest • 0.20.5
+
+Em voo, segure Y por 0,6 segundo. Solte Y, teste os botões e veja os destaques no desenho de cada controle. Solte os comandos e toque novamente em Y para retomar. Um toque rápido em Y durante o voo continua abrindo o menu, onde também há a opção Controles. Quando aberto pelo menu, Y volta ao menu.
+
+O desenho acompanha a mão do manche e a opção de retenção. Para voltar a pilotar com as alavancas físicas, segure-as novamente. O guia pausa o treino, os percursos e as partidas locais. Em salas online, o voo continua e você ainda pode ser atingido.
 
 ## Velocidade • 0.20.4
 
