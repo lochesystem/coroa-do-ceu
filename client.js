@@ -491,7 +491,7 @@ async function boot() {
       ),
     ),
     loader.loadAsync('assets/Lanca.glb?v=071'),
-    loader.loadAsync('assets/Pilot.glb?v=0190'),
+    loader.loadAsync('assets/Pilot.glb?v=grip2'),
   ])
   for (const h of hands) h.animate = flightGlove(pilotModel.scene, h.glove, h.arm)
   drawShots = ordnance(scene, missile.scene, bloom)
